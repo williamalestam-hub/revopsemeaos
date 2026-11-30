@@ -1336,10 +1336,110 @@ OS.lanes = (() => {
     canWrite: () => canWrite, ready: () => known.answers && known.leo, inPack: (id) => pack.has(id), togglePack: (id) => { if (pack.has(id)) pack.delete(id); else pack.add(id); redraw(); }, packSize: () => pack.size, packText, sendPack, leoTo, enOf, redraw };
 })();
 
+// ---------- Monday (the weekly review, for the Monday meeting with Leo) ----------
+// The scheduled Monday review (hub/weekly-review-worker.md) keeps a copy of what it posted in hub/weekly of this
+// dashboard's database: { at, week, parent, sections: [{ name, text }], slack }. The Monday tab shows five of its
+// sections in the meeting's order; Hiring and Ramp stand together as Street capacity, Call quality is left out.
+// Read here only, with one subscription for the page's life: nothing written, nothing sent, nothing asked of Claude.
+// The cockpit's Review chip reads the same document from here (raw(), and OS.docs says when it changed), so the page
+// holds one subscription to hub/weekly, not two.
+// Each text is the task's markdown. It is taken apart here into plain values (md) and built with textContent in
+// os-draw.js: bold, tables, paragraphs and line breaks only. Whatever else it holds is shown as the text it is.
+OS.weekly = (() => {
+  // raw: the document as it is, whatever it holds (the cockpit asks only whether it is there, when, and if it was posted)
+  let doc = null, raw = null, state = 'loading'; // loading | nodb | missing | ok | error
+  const DRAWS = ['mon-at', 'mon-body', 'mon-note'];
+  const ORDER = [['PG', ['PG']], ['Productivity', ['Productivity']], ['Street capacity', ['Hiring', 'Ramp']], ['Stage progression', ['Stage progression']], ['W/L', ['W/L']]];
+  const redraw = () => { DRAWS.forEach((n) => { try { dash.draw(n); } catch (e) { /* not registered yet */ } }); OS.docs.changed(); };
+  const text = (v) => (typeof v === 'string' ? v.slice(0, 60000) : '');
+  const secs = (d) => (d && Array.isArray(d.sections) ? d.sections.filter((x) => x && typeof x === 'object' && typeof x.name === 'string' && text(x.text).trim()) : []);
+  const mine = (d, name) => secs(d).find((x) => x.name.trim().toLowerCase() === name.toLowerCase()) || null;
+  // written: it holds the parent's words or one of the five sections. A document with neither reads "not written yet".
+  const written = (d) => !!d && typeof d === 'object' && (!!text(d.parent).trim() || ORDER.some((g) => g[1].some((n) => mine(d, n))));
+  const set = (s, d) => { state = s; raw = d && typeof d === 'object' ? d : null; doc = s === 'ok' ? raw : null; redraw(); };
+  (async () => {
+    try {
+      const c = window.claude;
+      if (!c || typeof c.use !== 'function') { state = 'nodb'; return; }
+      const db = await c.use('db');
+      if (!db) { set('nodb', null); return; }
+      watch(db.doc('hub/weekly'), (snap) => {
+        const d = snap && snap.exists ? snap.data() : null;
+        set(written(d) ? 'ok' : 'missing', d);
+      }, () => set('error', null));
+    } catch (e) { if (state === 'loading') set('nodb', null); }
+  })();
+  // **bold** and nothing else: [{ b, s }]. A pair of stars that closes nothing stays as it is written.
+  const inline = (s) => {
+    const out = [], re = /\*\*(\S(?:.*?\S)??)\*\*/g; let at = 0, m;
+    while ((m = re.exec(s))) { if (m.index > at) out.push({ b: false, s: s.slice(at, m.index) }); out.push({ b: true, s: m[1] }); at = m.index + m[0].length; }
+    if (at < s.length) out.push({ b: false, s: s.slice(at) });
+    return out;
+  };
+  const plain = (s) => inline(s).map((x) => x.s).join('').trim();
+  // a figure, or figures joined by " / " or " · " ("41 / $1.2M", "12%", "3.4x"); a cell that is one is set to the right
+  const figure = (v) => v.split(/\s*[\/·]\s*/).every((p) => /^[-+−]?[$€£]?\d[\d.,]*\s?(?:[KMBkmx]|bn|pp)?%?$/.test(p));
+  const blank = (v) => /^(?:|[-–—]|n\/a)$/i.test(v);
+  const isRow = (l) => /^\|.*\|/.test(l.trim());
+  // the cells of a row; a pipe written \| is a cell's own
+  const cells = (l) => (l.trim().replace(/^\|/, '').replace(/(^|[^\\])\|$/, '$1').match(/(?:\\.|[^|\\])*(?:\||$)/g) || []).slice(0, -1).map((c) => c.replace(/\|$/, '').replace(/\\\|/g, '|').trim());
+  const rule = (r) => r.length > 0 && r.every((c) => /^:?-+:?$/.test(c));
+  // a run of lines that open and close with a pipe is a table. Its second line, when it is the rule (|---|---|), makes
+  // the first the head. Rows are as long as the longest: a short one is filled out with empty cells.
+  const table = (lines) => {
+    let rows = lines.slice(0, 400).map(cells), head = null;
+    if (rows.length > 1 && rule(rows[1])) { head = rows[0]; rows = rows.slice(2); } else if (rule(rows[0])) rows = rows.slice(1);
+    const n = Math.min(24, Math.max(head ? head.length : 0, ...rows.map((r) => r.length)));
+    const fill = (r) => Array.from({ length: n }, (_, i) => (i < r.length ? r[i] : ''));
+    rows = rows.map(fill);
+    const num = Array.from({ length: n }, (_, i) => { const col = rows.map((r) => plain(r[i])).filter((v) => !blank(v)); return col.length > 0 && col.every(figure); });
+    return { t: 'table', head: head ? fill(head) : null, rows, num };
+  };
+  // the text as blocks: { t: 'p', lines } for lines that follow each other, { t: 'table', head, rows, num }
+  const md = (src) => {
+    const out = []; let para = null, tbl = null;
+    const end = () => { if (para) out.push({ t: 'p', lines: para }); if (tbl) out.push(table(tbl)); para = tbl = null; };
+    for (const raw of text(src).split(/\r?\n/)) {
+      const l = raw.trim();
+      if (!l) end();
+      else if (isRow(l)) { if (para) end(); (tbl = tbl || []).push(l); }
+      else { if (tbl) end(); (para = para || []).push(l); }
+    }
+    end();
+    return out;
+  };
+  // one section: its title line's own words (after the bold title), the "What moved:" line, the last "Watch:" line
+  // and whatever follows it, and the rest as blocks
+  const part = (x) => {
+    let lines = text(x.text).split(/\r?\n/), cap = '', moved = '', watch = '';
+    while (lines.length && !lines[0].trim()) lines.shift();
+    const title = lines.length ? /^\*\*(.+?)\*\*(.*)$/.exec(lines[0].trim()) : null;
+    if (title && !isRow(lines[0]) && !/^\*\*(?:what moved|watch)\s*:/i.test(lines[0].trim())) { cap = title[2].replace(/^[\s:–—-]+/, '').trim(); lines.shift(); }
+    const label = (w) => new RegExp('^(?:\\*\\*)?' + w + '\\s*:(?:\\*\\*)?\\s*', 'i');
+    const mi = lines.findIndex((l) => label('what moved').test(l.trim()));
+    if (mi >= 0) moved = lines.splice(mi, 1)[0].trim().replace(label('what moved'), '');
+    let wi = -1; lines.forEach((l, i) => { if (label('watch').test(l.trim())) wi = i; });
+    if (wi >= 0 && !lines.slice(wi).some(isRow)) watch = lines.splice(wi).map((l) => l.trim()).filter(Boolean).join(' ').replace(label('watch'), '');
+    return { name: x.name.trim(), cap, moved, watch, blocks: md(lines.join('\n')) };
+  };
+  // the tab's five headings in order, each with the sections the document has for it (none: the heading says so)
+  const groups = () => ORDER.map(([label, names]) => ({ label, sub: names.length > 1, parts: names.map((n) => mine(doc, n)).filter(Boolean).map(part) }));
+  // "Mon 30 Nov, 07:46" as the viewer's clock has it; this: it was written on the Monday of the week that is now
+  const stamp = () => {
+    const t = Date.parse((doc && typeof doc.at === 'string' && doc.at) || '');
+    if (!Number.isFinite(t)) return { text: '', this: false };
+    const d = new Date(t), mon = new Date();
+    mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+    const key = (x) => x.getFullYear() + '-' + x.getMonth() + '-' + x.getDate();
+    return { text: d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), this: key(d) === key(mon) };
+  };
+  return { state: () => state, doc: () => doc, raw: () => raw, md, inline, groups, parent: () => md(doc ? doc.parent : ''), stamp, DRAWS, ORDER };
+})();
+
 // ---------- App shell ----------
 (() => {
   // Today first: the Hub's summary and the greeting hero; a link with no screen opens it
-  const SCREENS = ['today', 'decide', 'leo', 'home', 'actions', 'oneonone', 'pipeline', 'created', 'hiring', 'routing', 'books', 'leads'];
+  const SCREENS = ['today', 'decide', 'leo', 'monday', 'home', 'actions', 'oneonone', 'pipeline', 'created', 'hiring', 'routing', 'books', 'leads'];
   const view = { actions: 'meetings', oneonone: 'upcoming', pipeline: 'teams', created: 'trend', hiring: 'joiners', routing: 'people', books: 'reps', leads: 'speed' };
   // a link ends in #screen or #screen-view
   const [hashScreen, hashView] = location.hash.slice(1).split('-');

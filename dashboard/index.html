@@ -59,6 +59,10 @@
         <span>For Leo</span>
         <span class="msg-slot" data-draw="leo-badge"></span><span class="app-badge info" data-draw="leo-badge" hidden></span>
       </button>
+      <button class="app-tab" type="button" data-nav="monday" data-nav-item id="nav-monday">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>
+        <span>Monday</span>
+      </button>
       <button class="app-tab" type="button" data-nav="home" data-nav-item id="nav-home">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>
         <span>Home</span>
@@ -116,6 +120,7 @@
           <li><button class="pal-item pal-go" type="button" data-nav="today"><span class="pal-kind">Go to</span><span class="pal-label">Today</span><span class="pal-sub">the Hub's summary and what needs you</span></button></li>
           <li><button class="pal-item pal-go" type="button" data-nav="decide"><span class="pal-kind">Go to</span><span class="pal-label">Decide</span><span class="pal-sub"></span></button></li>
           <li><button class="pal-item pal-go" type="button" data-nav="leo"><span class="pal-kind">Go to</span><span class="pal-label">For Leo</span><span class="pal-sub"></span></button></li>
+          <li><button class="pal-item pal-go" type="button" data-nav="monday"><span class="pal-kind">Go to</span><span class="pal-label">Monday</span><span class="pal-sub"></span></button></li>
           <li><button class="pal-item pal-go" type="button" data-nav="home"><span class="pal-kind">Go to</span><span class="pal-label">Home</span><span class="pal-sub"></span></button></li>
           <li><button class="pal-item pal-go" type="button" data-nav="actions" data-nav-view="meetings"><span class="pal-kind">Go to</span><span class="pal-label">Action items › From meetings</span><span class="pal-sub"></span></button></li>
           <li><button class="pal-item pal-go" type="button" data-nav="actions" data-nav-view="checks"><span class="pal-kind">Go to</span><span class="pal-label">Action items › Data checks</span><span class="pal-sub"></span></button></li>
@@ -309,6 +314,26 @@
           <p class="os-empty" data-note-for="leo" data-note="error" hidden>Kunde inte läsas. Ladda om.</p>
         </div>
         <div class="pane-foot"><p class="pane-note" data-draw="leo-at"></p></div>
+      </div>
+    </section>
+
+    <!-- ===== MONDAY ===== -->
+    <section class="scr" id="monday" data-page="monday" hidden>
+      <header class="scr-head">
+        <div>
+          <h1>Monday</h1>
+          <p>The weekly review for your Monday with Leo: PG, productivity, street capacity, stage progression and W/L.</p>
+        </div>
+      </header>
+      <div class="pane lanes">
+        <p class="pane-note" data-draw="mon-at"></p>
+        <div class="mon" data-draw="mon-body"></div>
+        <div class="msgs"><span class="msg-slot" data-draw="mon-note"></span>
+          <p class="os-empty" data-note-for="mon" data-note="loading" hidden>Loading the review.</p>
+          <p class="os-empty" data-note-for="mon" data-note="empty" hidden>No review written yet. It is written on Mondays.</p>
+          <p class="os-empty" data-note-for="mon" data-note="nodb" hidden>No database access in this view.</p>
+          <p class="os-empty" data-note-for="mon" data-note="error" hidden>Couldn't be read. Reload to try again.</p>
+        </div>
       </div>
     </section>
 

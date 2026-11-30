@@ -1425,6 +1425,62 @@ dash.draw('leo-note', () => {
 dash.draw('leo-at', (el) => { const d = OS.lanes.doc('leo'); el.textContent = d && d.at ? 'Förberett ' + laneWhen(d.at) + (d.to && d.to.name ? ' · till ' + String(d.to.name) : '') : ''; });
 
 
+// ===================== MONDAY (the weekly review, for the meeting with Leo) =====================
+// hub/weekly as OS.weekly has taken it apart: when it was written, the parent's words, then PG, Productivity, Street
+// capacity (Hiring and Ramp), Stage progression and W/L. Every word is the review task's and is set with textContent:
+// a bold run is a <b>, a table a real table in a box of its own that scrolls sideways, the rest paragraphs with line
+// breaks. A table of more than twelve rows stands folded; one William has opened stays open when the tab is drawn again.
+const monOpen = new Set();
+const monText = (el, s) => { for (const x of OS.weekly.inline(String(s))) el.append(x.b ? OS.el('b', '', x.s) : x.s); return el; };
+const monTable = (b, key) => {
+  const t = OS.el('table', 'tbl');
+  const row = (cellsOf, tag) => { const tr = OS.el('tr'); cellsOf.forEach((c, i) => tr.append(monText(OS.el(tag, (b.num[i] ? 'num' : '') + (c.length > 48 ? ' wrap' : '')), c))); return tr; };
+  if (b.head) { const h = OS.el('thead'); h.append(row(b.head, 'th')); t.append(h); }
+  const body = OS.el('tbody'); b.rows.forEach((r) => body.append(row(r, 'td'))); t.append(body);
+  const box = OS.el('div', 'mon-tbl'); box.append(t);
+  if (b.rows.length <= 12) return box;
+  const det = OS.el('details', 'dec-det mon-fold');
+  det.open = monOpen.has(key);
+  det.addEventListener('toggle', () => { if (det.open) monOpen.add(key); else monOpen.delete(key); });
+  det.append(OS.el('summary', '', 'Show the table (' + OS.num(b.rows.length) + ' rows)'), box);
+  return det;
+};
+const monBlocks = (blocks, key) => blocks.map((b, i) => {
+  if (b.t === 'table') return monTable(b, key + ':' + i);
+  const p = OS.el('p', 'mon-p');
+  b.lines.forEach((l, j) => { if (j) p.append(OS.el('br')); monText(p, l); });
+  return p;
+});
+const monLead = (cls, label, s) => { const p = OS.el('p', cls); p.append(OS.el('b', 'mon-k', label), ' '); return monText(p, s); };
+dash.draw('mon-body', (el) => {
+  if (OS.weekly.state() !== 'ok') { el.replaceChildren(); return; }
+  const out = [];
+  const parent = OS.weekly.parent();
+  if (parent.length) { const box = OS.el('div', 'mon-parent'); box.append(...monBlocks(parent, 'parent')); out.push(box); }
+  for (const g of OS.weekly.groups()) {
+    const sec = OS.el('section', 'mon-sec');
+    sec.append(OS.el('h2', 'mon-h', g.label));
+    if (!g.parts.length) sec.append(OS.el('p', 'lane-meta', 'Not in this review.'));
+    for (const x of g.parts) {
+      if (g.sub) sec.append(OS.el('h3', 'mon-sub', x.name));
+      if (x.cap) sec.append(monText(OS.el('p', 'lane-meta'), x.cap));
+      if (x.moved) sec.append(monLead('mon-moved', 'What moved', x.moved));
+      sec.append(...monBlocks(x.blocks, x.name));
+      if (x.watch) sec.append(monLead('mon-watch', 'Watch', x.watch));
+    }
+    out.push(sec);
+  }
+  el.replaceChildren(...out);
+});
+// "Written Mon 30 Nov, 07:46"; amber, and saying so, when that is not the Monday of this week
+dash.draw('mon-at', (el) => {
+  const ok = OS.weekly.state() === 'ok', w = ok ? OS.weekly.stamp() : { text: '', this: true };
+  el.textContent = !ok ? '' : w.text ? 'Written ' + w.text + (w.this ? '' : ' · not this week\'s') : 'Written at an unknown time';
+  el.classList.toggle('os-warn', ok && !w.this);
+});
+dash.draw('mon-note', () => { const s = OS.weekly.state(); pickNote('mon', s === 'missing' ? 'empty' : s === 'ok' ? '' : s); });
+
+
 // ===================== INSTINCT AND MUSE (top of Today) =====================
 // Instinct: what changed and needs a look, each with the evidence, links to the deals in Salesforce (no account names
 // shown) and a prepared action. Muse: ideas with the numbers, a first step and a challenge. Sending goes through Claude

@@ -49,9 +49,23 @@
   // The departments' documents are waited for as well, whichever room is open: a door shows its room's count.
   // (a module's reactions have answered when it says so; one that has no ready(), an older file, is not waited for)
   const ready = (m) => { try { return !m || typeof m.ready !== 'function' || !!m.ready(); } catch (e) { return true; } };
+  // The Monday review's document. The page reads it once, for the Monday tab too (OS.weekly in os-core.js), and says
+  // on OS.docs when it changed. Where the page has no such module (an older os-core.js while a new version of the page
+  // is loading), this script reads the document itself, as it always did (S.review, below).
+  const weekly = () => { try { const w = window.OS.weekly; return w && typeof w.state === 'function' && typeof w.raw === 'function' ? w : null; } catch (e) { return null; } };
+  const review = () => {
+    const w = weekly();
+    if (!w) return S.review;
+    try {
+      const s = w.state(), d = w.raw();
+      if (s !== 'ok' && s !== 'missing') return { src: s === 'nodb' || s === 'error' ? s : 'loading', at: null, status: '' };
+      // the task writes slack: null when the post failed: the review exists, but nothing reached William
+      return d ? { src: 'ok', at: str(d.at), status: d.slack && d.slack.ts ? '' : 'failed' } : { src: 'missing', at: null, status: '' };
+    } catch (e) { return { src: 'error', at: null, status: '' }; }
+  };
   const answered = () => {
     const os = window.OS || {};
-    let loading = S.review.src === 'loading';
+    let loading = review().src === 'loading';
     // (a department agent's document is one of OS.sense's; one the page does not read is not waited for)
     try { loading = loading || [os.hub.state(), os.sense.state('instinct'), os.sense.state('muse'), os.lanes.state('decisions'), os.lanes.state('leo')].concat(DEPT.map((a) => os.sense.state(a.id))).includes('loading'); } catch (e) { /* a module is missing: nothing of it to wait for */ }
     return !loading && ready(os.hub) && ready(os.sense) && ready(os.lanes);
@@ -109,7 +123,8 @@
         f[k] = { src: sense.state(k), at: str(d && d.at), status: '', waiting: sense.items(k).filter((x) => !sense.acted(x.id)).length };
       } catch (e) { f[k] = unread(); }
     }
-    f.review = { src: S.review.src, at: S.review.at, status: S.review.status, waiting: 0 };
+    const rv = review();
+    f.review = { src: rv.src, at: rv.at, status: rv.status, waiting: 0 };
     // The departments' agents: one document each, under the agent's own id, read by OS.sense like Instinct's. What
     // waits is its items William has not reacted to. A run that ended in an error is a failed one to the model. One
     // whose document the page does not read (it posts by itself, and says nothing here yet) is missing. A result
@@ -341,7 +356,7 @@
   // today, the date over the greeting, is drawn again once, at the first tick of a new day: on a page left open
   // over midnight it would go on saying yesterday's. Once a day, so nothing he has open is disturbed twice a minute.)
   const dayOf = () => { const x = new Date(); return x.getFullYear() + '-' + x.getMonth() + '-' + x.getDate(); };
-  const DAILY = ['hub-count', 'hub-top', 'sense', 'hero-date', 'dec-done', 'dec-at', 'leo-list', 'leo-at'];
+  const DAILY = ['hub-count', 'hub-top', 'sense', 'hero-date', 'dec-done', 'dec-at', 'leo-list', 'leo-at', 'mon-at'];
   S.day = dayOf();
   S.timer = setInterval(() => {
     rerun();
@@ -353,7 +368,8 @@
   // the page's own documents: OS.hub, OS.sense and OS.lanes say when one of them, or William's reactions, changed
   try { if (window.OS.docs && typeof window.OS.docs.on === 'function') S.off = window.OS.docs.on(changed); } catch (e) { S.off = null; }
 
-  // the Monday review's document and the agents' heartbeat: one subscription each for the page's life
+  // the agents' heartbeat, and the Monday review's document where the page does not read it (weekly(), above): one
+  // subscription each for the page's life
   (async () => {
     const none = () => { if (S.dead) return; S.review = { src: 'nodb', at: null, status: '' }; changed(); };
     try {
@@ -362,7 +378,7 @@
       const db = await c.use('db');
       if (S.dead) return; // a later run of this script has taken over
       if (!db) { none(); return; }
-      S.subs.push(db.doc('hub/weekly').onSnapshot((snap) => {
+      if (!weekly()) S.subs.push(db.doc('hub/weekly').onSnapshot((snap) => {
         const d = snap && snap.exists ? snap.data() : null;
         // the task writes slack: null when the post failed: the review exists, but nothing reached William
         S.review = d && typeof d === 'object' ? { src: 'ok', at: str(d.at), status: d.slack && d.slack.ts ? '' : 'failed' } : { src: 'missing', at: null, status: '' };

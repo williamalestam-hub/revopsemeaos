@@ -99,6 +99,19 @@ reply each for Hiring, Ramp, Productivity, PG, Stage progression, Call quality a
 first-line manager. A copy is kept in `hub/weekly` in this dashboard's database. Call quality is coverage only (logged
 calls, Outreach Kaia recordings) until Gong is connected.
 
+**Monday** (the tab after For Leo) shows that copy for the Monday meeting with Leo, in the meeting's order: PG,
+Productivity, Street capacity (the Hiring and Ramp replies under one heading), Stage progression and W/L. Call quality
+is left out. On top stands when the review was written ("Written Mon 30 Nov, 07:46"; amber, with "not this week's",
+when that is not the Monday of this week) and the parent message. Each section opens with its "What moved" sentence
+and ends with its "Watch" line, marked. Tables are real tables with figures to the right, each in a box of its own that
+scrolls sideways, so a wide one never makes the page scroll on a phone; a table of more than twelve rows (Ramp) is
+folded until you open it. The review's markdown is read by a small renderer of the page's own (`OS.weekly` in
+`os-core.js`, drawn in `os-draw.js`): bold, tables, paragraphs and line breaks, every word through `textContent`;
+anything else it holds is shown as the text it is. The tab reads only: one subscription to `hub/weekly` for the page,
+which the cockpit's Review chip now shares (`OS.weekly.raw()`); it writes nothing and sends nothing. Before the first
+review it says "No review written yet." The tab took the fourth place in the row, so the keys 4 to 9 and 0 each open
+the screen one to the left of before (Home is 5). `tools/harness/test43.js` covers the tab.
+
 **Chat**, beside **Open the Hub** at the top of the Hub pane on Today, opens the Hub's chat panel, where Claude answers in that page and reads
 Salesforce, Calendar, Granola, Slack and Gmail as you; anything it writes for others becomes a draft in the Hub's Needs you.
 The OS's own page can't run Claude (its dashboard type has no in-page model access), so the button is a link to the Hub with
@@ -268,7 +281,7 @@ not the cockpit's: what a button on them does is said above.)
   reader's rule (`OS.sense.cards`): the lane draws them, and the cockpit marks the chip that leads to them by the same
   rule, so the two agree whichever is drawn first (back on Today from another tab, the chips are drawn before the
   lane). A chip is marked only while its room's lane stands on the page: with the lane deleted there is no card to
-  lead to. `tools/harness/test38.js` covers the cards, `test39.js` the fifteen documents the page subscribes to.
+  lead to. `tools/harness/test38.js` covers the cards, `test39.js` the sixteen documents the page subscribes to.
 - **Preview the scene** alone, with the made-up crews of `tools/cockpit-preview/fixtures.js` (the departments' rooms
   are `hygiene`, `arr` and `exec`; `doors` walks through all four rooms on one canvas):
   `node tools/cockpit-preview/shoot.js --out <dir> [--fx morning,trouble] [--widths 400,888,1280]` saves one PNG per

@@ -510,6 +510,25 @@
   .lane-meta { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
   .lane-sub { font-size: 1em; margin: var(--cds-pad-lg) 0 var(--cds-pad-sm); color: var(--color-fg-muted); }
   .leo-rec b, .leo-ask b { font-weight: var(--cds-font-weight-medium); }
+  /* Monday: the weekly review. A table stands in a box of its own that scrolls sideways, so a wide one never makes
+     the page scroll; its cells keep their words whole (the pane around it breaks a long word anywhere). */
+  .mon { display: flex; flex-direction: column; gap: var(--cds-pad-lg); min-width: 0; }
+  .mon:empty, .lanes > .pane-note:empty { display: none; }
+  .mon p, .mon h2, .mon h3 { margin: 0; }
+  .mon b { font-weight: var(--cds-font-weight-medium); }
+  .mon-parent, .mon-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .mon-parent { padding: var(--cds-pad-md); border-radius: var(--cds-radius); background: var(--soft); }
+  .mon-sec { padding-top: var(--cds-pad-md); border-top: 1px solid var(--color-border-line); }
+  .mon-h { font-size: 1.15em; font-weight: var(--cds-font-weight-medium); }
+  .mon-sub { font-size: 1em; font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); margin-top: 6px; }
+  .mon-moved { font-size: 1.02em; }
+  .mon-watch { padding: 6px 10px; border-left: 3px solid var(--color-warn); border-radius: 0 var(--cds-radius) var(--cds-radius) 0; background: color-mix(in srgb, var(--color-warn) 10%, transparent); }
+  .mon-k { font-size: var(--cds-font-size-caption); text-transform: uppercase; letter-spacing: .04em; color: var(--color-fg-muted); }
+  .mon-watch .mon-k { color: var(--color-warn); }
+  .mon-tbl { max-width: 100%; overflow-x: auto; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); }
+  .mon-tbl th, .mon-tbl td { white-space: nowrap; overflow-wrap: normal; }
+  .mon-tbl td.wrap, .mon-tbl th.wrap { white-space: normal; min-width: 14rem; }
+  .mon-fold > summary { padding: 2px 0 6px; }
   .hub-acts .btn.on { border-color: var(--color-fg-muted); }
   /* two columns where each has twenty rem, else one; a column is never wider than the pane, so on a narrow phone the
      cards fit it whatever the font size (with a plain 20rem they stood out of the pane and the page scrolled sideways).

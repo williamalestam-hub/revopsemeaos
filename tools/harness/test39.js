@@ -2,8 +2,8 @@
 // document must not stack: with two click handlers, one click ticked an action item and the second unticked it at once.
 // Loads os-core.js twice and checks that each page-wide listener is there once, and that one click toggles a tick once.
 // Also the small bus the cockpit listens on (OS.docs): on, off and changed, and a fresh one after a second run.
-// And the database: a second run closes the first run's subscriptions before it opens its own (fifteen documents, not
-// thirty, then forty-five), and OS.hub, OS.sense and OS.lanes say when William's own documents have answered (ready()).
+// And the database: a second run closes the first run's subscriptions before it opens its own (sixteen documents, not
+// thirty-two, then forty-eight), and OS.hub, OS.sense and OS.lanes say when William's own documents have answered (ready()).
 const { Node } = require('./fakedom.js');
 const D = require('path').join(__dirname, '../../dashboard/');
 global.dash = { loader: () => {}, calc: () => {}, draw: () => {}, params: () => ({ region: 'All', mgr: '', person: '' }), setParams: () => {}, onData: () => {}, colors: Array(8).fill('#111'), setLink: () => {}, data: () => ({ status: 'loading', data: [] }) };
@@ -46,9 +46,10 @@ ok(toggles === 1, 'one click on a tick toggles it once', toggles);
   ok(OS.docs !== before && other === 3, 'OS.docs: a second run of the scripts starts with no listeners', other);
   ok(L.filter((x) => x[0] === 'click').length === 2 && L.filter((x) => x[0] === 'keydown').length === 1, 'a third run still leaves two click listeners and one keydown', L.map((x) => x[0]));
 }
-// The database, the same way. os-core.js subscribes to fifteen documents: the viewer's ticks; hub/today and his Hub
-// actions; hub/instinct, hub/muse and his reactions; hub/decisions, hub/leo, his answers and his Leo actions; and the
-// five documents of the departments' agents (hub/sweeper, hub/accounts, hub/forecast, hub/renewals, hub/prep).
+// The database, the same way. os-core.js subscribes to sixteen documents: the viewer's ticks; hub/today and his Hub
+// actions; hub/instinct, hub/muse and his reactions; hub/decisions, hub/leo, his answers and his Leo actions; the
+// five documents of the departments' agents (hub/sweeper, hub/accounts, hub/forecast, hub/renewals, hub/prep); and
+// hub/weekly, the Monday review, for the Monday tab and the cockpit's Review chip both.
 (async () => {
   const subs = [];
   const docRef = (p) => ({ path: p, onSnapshot(next, error) { const s = { p, next, error, live: true }; subs.push(s); return () => { s.live = false; }; }, set: async () => {}, get: async () => ({ exists: false, data: () => null }) });
@@ -65,8 +66,8 @@ ok(toggles === 1, 'one click on a tick toggles it once', toggles);
   global.claude = withDb;
   run(); await settle();
   const one = live();
-  ok(one.length === 15 && new Set(one).size === 15 && subs.length === 15, 'one run subscribes to fifteen documents, each once', one);
-  ok(JSON.stringify(one.filter((p) => /^hub\//.test(p))) === JSON.stringify(['hub/accounts', 'hub/decisions', 'hub/forecast', 'hub/instinct', 'hub/leo', 'hub/muse', 'hub/prep', 'hub/renewals', 'hub/sweeper', 'hub/today']), 'ten of them are shared: the five the page has always read, and one for each department agent that writes a document', one);
+  ok(one.length === 16 && new Set(one).size === 16 && subs.length === 16, 'one run subscribes to sixteen documents, each once', one);
+  ok(JSON.stringify(one.filter((p) => /^hub\//.test(p))) === JSON.stringify(['hub/accounts', 'hub/decisions', 'hub/forecast', 'hub/instinct', 'hub/leo', 'hub/muse', 'hub/prep', 'hub/renewals', 'hub/sweeper', 'hub/today', 'hub/weekly']), 'eleven of them are shared: the five the page has always read, one for each department agent that writes a document, and the Monday review', one);
   ok(ready().every((r) => r === false), 'ready(): false while William\'s own documents have not answered', ready());
   const answer = (p, data) => subs.filter((x) => x.live && x.p === p).forEach((x) => x.next({ exists: data != null, data: () => data }));
   answer('hub/today', { counts: { waiting: 1 } }); answer('hub/instinct', { items: [] }); answer('hub/decisions', { items: [] }); answer('hub/leo', { items: [] });
@@ -78,18 +79,18 @@ ok(toggles === 1, 'one click on a tick toggles it once', toggles);
   answer('data/users/u1/leo-acts', null);
   ok(ready().every((r) => r === true), 'ready(): all three', ready());
   run(); await settle();
-  ok(JSON.stringify(live()) === JSON.stringify(one) && subs.length === 30, 'a second run leaves the same fifteen live subscriptions: the first run\'s were closed', [live().length, subs.length]);
+  ok(JSON.stringify(live()) === JSON.stringify(one) && subs.length === 32, 'a second run leaves the same sixteen live subscriptions: the first run\'s were closed', [live().length, subs.length]);
   ok(ready().every((r) => r === false), 'ready(): a new run starts over', ready());
   run(); await settle();
-  ok(JSON.stringify(live()) === JSON.stringify(one) && subs.length === 45, 'and a third run still leaves fifteen', [live().length, subs.length]);
+  ok(JSON.stringify(live()) === JSON.stringify(one) && subs.length === 48, 'and a third run still leaves sixteen', [live().length, subs.length]);
   // two runs before the database has answered the first: the run that was replaced opens none
   let open; gate = new Promise((r) => { open = r; });
   run(); run(); open(); gate = null; await settle();
-  ok(JSON.stringify(live()) === JSON.stringify(one) && subs.length === 60, 'two runs before the database answers: the one that was replaced subscribes to nothing', [live().length, subs.length]);
+  ok(JSON.stringify(live()) === JSON.stringify(one) && subs.length === 64, 'two runs before the database answers: the one that was replaced subscribes to nothing', [live().length, subs.length]);
   // a viewer the dashboard knows no id for: nothing private to wait for
   global.claude = { use: async (n) => (n === 'db' ? { doc: docRef } : null) };
   run(); await settle();
-  ok(live().length === 10 && live().every((p) => /^hub\//.test(p)) && ready().every((r) => r === true), 'without a user id only the ten shared documents are read, and ready() is true', [live(), ready()]);
+  ok(live().length === 11 && live().every((p) => /^hub\//.test(p)) && ready().every((r) => r === true), 'without a user id only the eleven shared documents are read, and ready() is true', [live(), ready()]);
   ok(L.filter((x) => x[0] === 'click').length === 2 && L.filter((x) => x[0] === 'keydown').length === 1, 'after all those runs: still two click listeners and one keydown', L.map((x) => x[0]));
   console.log(`\n${passes} passed, ${fails} failed`);
   process.exit(fails ? 1 : 0);

@@ -93,18 +93,18 @@ if (NODB) { console.log('NODB ' + OS.hub.state() + ' ' + JSON.stringify(notes())
 // ---- 1. the tab order: Today first, before Home, in the strip, the sections, the palette and the shell ----
 {
   const navs = [...html.matchAll(/data-nav="([^"]+)" data-nav-item/g)].map((m) => m[1]);
-  ok(navs.length === 12 && navs[0] === 'today' && navs[1] === 'decide' && navs[2] === 'leo' && navs[3] === 'home', 'tab strip: 12 tabs, Today first, then Decide, For Leo, Home', navs);
+  ok(navs.length === 13 && navs[0] === 'today' && navs[1] === 'decide' && navs[2] === 'leo' && navs[3] === 'monday' && navs[4] === 'home', 'tab strip: 13 tabs, Today first, then Decide, For Leo, Monday, Home', navs);
   const cur = [...html.matchAll(/data-nav="([^"]+)" data-nav-item[^>]*aria-current="page"/g)].map((m) => m[1]);
   ok(cur.length === 1 && cur[0] === 'today', 'tab strip: Today is the current tab in the markup', cur);
   const pages = [...html.matchAll(/<section class="scr" id="([^"]+)" data-page="\1"(?: lang="[a-z-]+")?( hidden)?>/g)].map((m) => [m[1], !!m[2]]);
-  ok(pages.length === 12 && pages[0][0] === 'today' && !pages[0][1] && pages[3][0] === 'home' && pages.slice(1).every((p) => p[1]), 'sections: Today first and shown, every other section hidden', pages);
+  ok(pages.length === 13 && pages[0][0] === 'today' && !pages[0][1] && pages[3][0] === 'monday' && pages[4][0] === 'home' && pages.slice(1).every((p) => p[1]), 'sections: Today first and shown, every other section hidden', pages);
   const screens = ((core.match(/const SCREENS = \[([^\]]+)\]/) || [])[1] || '').split(',').map((x) => x.trim().replace(/'/g, ''));
-  ok(screens.length === 12 && screens.join() === navs.join(), 'SCREENS in os-core.js lists the twelve screens in tab order', screens);
+  ok(screens.length === 13 && screens.join() === navs.join(), 'SCREENS in os-core.js lists the thirteen screens in tab order', screens);
   ok(/let screen = SCREENS\.includes\(hashScreen\) \? hashScreen : 'today';/.test(core), 'a link with no screen opens Today');
   ok(/\/\^\[0-9\]\$\/\.test\(e\.key\)\) \{ go\(SCREENS\[e\.key === '0' \? 9 : \+e\.key - 1\]\)/.test(core), 'keys 1–9 open the first nine screens and 0 the tenth');
   ok(/1–9 and 0 jump to screens/.test(html), 'the palette hint says 1–9 and 0');
   const gos = [...html.matchAll(/class="pal-item pal-go" type="button" data-nav="([^"]+)"/g)].map((m) => m[1]);
-  ok(gos[0] === 'today' && gos[1] === 'decide' && gos[2] === 'leo' && gos[3] === 'home', 'palette: Go to Today first, then Decide and For Leo', gos.slice(0, 4));
+  ok(gos[0] === 'today' && gos[1] === 'decide' && gos[2] === 'leo' && gos[3] === 'monday' && gos[4] === 'home', 'palette: Go to Today first, then Decide, For Leo and Monday', gos.slice(0, 5));
   ok(/if \(screen === 'today'\) \{\n\s+const busy = SUMMARY\.some/.test(core), 'Copy weekly summary waits for its sources on Today (the button moved there)');
 }
 
