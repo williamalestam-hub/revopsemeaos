@@ -807,7 +807,7 @@
  },
  "mon_moves": {
   "title": "Stage changes, 14 weeks",
-  "description": "Stage changes on sellers' New Business opportunities from 14 weeks and a day ago to this Monday, one row per change: when, the stage before and after, and the owner's Id. No opportunity Id or name.",
+  "description": "Stage changes on sellers' New Business opportunities from 14 weeks and a day ago to this Monday, one row per change: when, the stage before and after, and the owner's Id. No opportunity name is asked for and no Id is selected; Salesforce's answer still carries each change's and its opportunity's record address (with their Ids) in its attributes, which the page drops as it reads the answer.",
   "source": {
    "kind": "query",
    "connector": "Salesforce",

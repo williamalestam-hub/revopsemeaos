@@ -326,13 +326,16 @@
         </div>
       </header>
       <div class="pane lanes">
-        <div class="monr" data-draw="mon-regions" data-source="mon_weeks mon_street"></div>
         <div class="msgs"><span class="msg-slot" data-draw="monr-note"></span>
           <p class="os-empty" data-note-for="monr" data-note="loading" hidden>Loading the weeks from Salesforce.</p>
           <p class="os-empty" data-note-for="monr" data-note="empty" hidden>No sellers found in Salesforce.</p>
           <p class="os-empty" data-note-for="monr" data-note="connect" hidden>Connect Salesforce in your claude.ai connectors to see this.</p>
           <p class="os-empty" data-note-for="monr" data-note="error" hidden>Couldn't load from Salesforce. Reload to try again.</p>
+          <p class="os-empty" data-note-for="monr" data-note="slow" hidden>Still loading after 3 minutes. Reload to try again.</p>
+          <p class="os-warn" data-note-for="monr" data-note="cut" hidden>Incomplete data: reload. A source came back short; the rows it feeds say so.</p>
+          <p class="os-warn" data-note-for="monr" data-note="stale" hidden>A new week has begun since this loaded. Reload for this week.</p>
         </div>
+        <div class="monr" data-draw="mon-regions" data-source="mon_weeks mon_street"></div>
         <details class="mon-written">
           <summary>Show the written review</summary>
           <p class="pane-note" data-draw="mon-at"></p>

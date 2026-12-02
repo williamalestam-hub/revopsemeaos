@@ -40,7 +40,7 @@ dash.calc('mon_sellers', {
 // ===================== THE WEEKS =====================
 dash.calc('mon_weeks', {
   title: 'The last 13 weeks by region',
-  description: 'For All EMEA (the regions added up), each region and each first-line manager, and Other (sellers in no region): per week, the last 13 full weeks Monday to Sunday in Stockholm time, New Business only. Created: opportunities and incremental ARR (USD) by creation time. Meetings per seller: external meetings of today\'s active sellers ÷ today\'s active sellers (a seller-day whose meetings fall in two weeks counts in the week of its last meeting). Stage moves: changes between two numbered stages, forward or back (to and from Closed are W/L\'s). Won and lost: by the date actually closed, admin merges left out, for the team that closed it (the role at close when that is an EMEA sales role; a deal since moved to someone in another role counts for its manager at close, and that manager\'s region). Quarter to date (this calendar quarter, to today): won and lost, win rate by count and by ARR, won ARR per active seller. Open: New Business closing this quarter by stage, owner today. Each series also gives its last week (Last) and the change on the week before (Chg).',
+  description: 'For All EMEA (the regions added up), each region and each first-line manager, and Other (sellers in no region): per week, the last 13 full weeks Monday to Sunday in Stockholm time, New Business only. Created: opportunities and incremental ARR (USD) by creation time. Meetings per seller: external meetings of today\'s active sellers ÷ today\'s active sellers (a seller-day whose meetings fall in two weeks counts in the week of its last meeting). Stage moves: changes between two numbered stages, forward or back (to and from Closed are W/L\'s). Won and lost: by the date actually closed, admin merges left out, for the team that closed it (the role at close when that is an EMEA sales role; a deal since moved to someone in another role counts for its manager at close, and that manager\'s region). Quarter to date (this calendar quarter, to today): won and lost, win rate by count and by ARR, won ARR per active seller. Open: New Business closing this quarter by stage, owner today. The 13 weeks end where the queries ended (mon_until, the Monday they were sent with). Each series also gives its last week (Last) and the change on the week before (Chg).',
   inputs: ['mon_sellers', 'mon_created', 'mon_meet', 'mon_moves', 'mon_closed', 'mon_open'],
   fn: (mon_sellers, mon_created, mon_meet, mon_moves, mon_closed, mon_open) => {
     const N = 13;
@@ -52,12 +52,17 @@ dash.calc('mon_weeks', {
     const ts = (x) => { if (!x) return null; const t = Date.parse(String(x).replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); return Number.isNaN(t) ? null : t; };
     const dayOfDate = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 864e5 : null; };
     const today = dayOfTime(Date.now());
-    const thisMon = today - (new Date(today * 864e5).getUTCDay() + 6) % 7;
+    // the weeks end where the queries ended: the Monday they were sent with (mon_until), so a tab opened on a Sunday and
+    // worked out again on the Monday still draws the weeks it has data for (the tab then says to reload for the new
+    // week). Without that bound, this week's Monday by the clock.
+    const P = (() => { try { return dash.params() || {}; } catch (e) { return {}; } })();
+    const sent = dayOfDate(P.mon_until), sentQ = dayOfDate(P.mon_qfrom);
+    const thisMon = sent != null && new Date(sent * 864e5).getUTCDay() === 1 ? sent : today - (new Date(today * 864e5).getUTCDay() + 6) % 7;
     const w0 = thisMon - 7 * N;
     const weekOf = (d) => { if (d == null) return -1; const i = Math.floor((d - w0) / 7); return i >= 0 && i < N ? i : -1; };
     const label = (d) => new Date(d * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
     const weeks = Array.from({ length: N }, (_, i) => label(w0 + 7 * i));
-    const m0 = new Date(today * 864e5).getUTCMonth(), qFrom = Date.UTC(new Date(today * 864e5).getUTCFullYear(), m0 - (m0 % 3), 1) / 864e5;
+    const m0 = new Date(today * 864e5).getUTCMonth(), qFrom = sentQ != null ? sentQ : Date.UTC(new Date(today * 864e5).getUTCFullYear(), m0 - (m0 % 3), 1) / 864e5;
     const stageNo = (v) => { const d = parseInt(String(v == null ? '' : v), 10); return Number.isNaN(d) ? null : d; };
 
     // the people: who is in which region, under which first-line manager
@@ -130,7 +135,7 @@ dash.calc('mon_weeks', {
     const rows = [...S.values()].map((o) => {
       const x = { ...o, meetPerSeller: o.meetings.map((m) => (o.sellers > 0 ? m / o.sellers : null)),
         winRate: ratio(o.wonQ, o.wonQ + o.lostQ), winRateArr: ratio(o.wonQArr, o.wonQArr + o.lostQArr), wonPerSeller: ratio(o.wonQArr, o.sellers),
-        openArr: o.open.reduce((s, v) => s + v, 0) + o.openOther, from: weeks[0], to: weeks[N - 1], lastWeek: label(w0 + 7 * (N - 1)) + '–' + label(w0 + 7 * N - 1) };
+        openArr: o.open.reduce((s, v) => s + v, 0) + o.openOther, from: weeks[0], to: weeks[N - 1], until: new Date(thisMon * 864e5).toISOString().slice(0, 10), lastWeek: label(w0 + 7 * (N - 1)) + '–' + label(w0 + 7 * N - 1) };
       for (const k of SERIES) { const v = x[k], l = v[N - 1], p = v[N - 2]; x[k + 'Last'] = l; x[k + 'Chg'] = l == null || p == null ? null : l - p; }
       return x;
     });

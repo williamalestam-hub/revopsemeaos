@@ -1266,7 +1266,8 @@ dash.draw('hub-links', () => {
 });
 // The fixed sentences of a list (nothing yet, no database here, couldn't be read) are in the HTML, [data-note-for]. An
 // empty drawing beside each group shows the one that applies (k) and hides the rest.
-const pickNote = (name, k) => document.querySelectorAll('[data-note-for]').forEach((p) => { if (p.dataset.noteFor === name) p.hidden = p.dataset.note !== k; });
+// the sentence (or, given a list, the sentences) of a drawing's notes to show; the others are hidden
+const pickNote = (name, k) => document.querySelectorAll('[data-note-for]').forEach((p) => { if (p.dataset.noteFor === name) p.hidden = Array.isArray(k) ? !k.includes(p.dataset.note) : p.dataset.note !== k; });
 const noteOf = (s, empty) => (empty ? 'empty' : s === 'nodb' || s === 'error' ? s : '');
 // the Hub has not run yet, no database here, or the document couldn't be read
 dash.draw('hub-note', () => { const s = OS.hub.state(); pickNote('hub', noteOf(s, s === 'missing')); });
@@ -1435,10 +1436,10 @@ const MONR_NS = 'http://www.w3.org/2000/svg';
 const monrOne = (v) => (v == null || Number.isNaN(+v) ? '—' : (+v).toFixed(1));
 const MONR = [
   ['PG', [{ f: 'created', t: 'Opps created', fmt: OS.num }, { f: 'createdArr', t: 'ARR created', fmt: OS.usd }]],
-  ['Productivity', [{ f: 'meetPerSeller', t: 'External meetings per seller', fmt: monrOne }, { stat: 'wonPerSeller', t: 'Won ARR per seller, quarter to date', fmt: OS.usd }]],
-  ['Stage progression', [{ f: 'fwd', t: 'Stage moves forward', fmt: OS.num }, { f: 'back', t: 'Stage moves back', fmt: OS.num, upBad: true }, { open: true, t: 'Open, closing this quarter, by stage' }]],
+  ['Productivity', [{ f: 'meetPerSeller', t: 'Meetings per seller', fmt: monrOne }, { stat: 'wonPerSeller', t: 'Won ARR per seller, QTD', fmt: OS.usd }]],
+  ['Stage progression', [{ f: 'fwd', t: 'Moves forward', fmt: OS.num }, { f: 'back', t: 'Moves back', fmt: OS.num, upBad: true }, { open: true, t: 'Open this quarter, by stage' }]],
   ['W/L', [{ f: 'won', t: 'Won', fmt: OS.num }, { f: 'wonArr', t: 'Won ARR', fmt: OS.usd }, { f: 'lost', t: 'Lost', fmt: OS.num, upBad: true }, { f: 'lostArr', t: 'Lost ARR', fmt: OS.usd, upBad: true },
-    { stat: 'winRate', t: 'Win rate, quarter to date, by count', fmt: OS.pct }, { stat: 'winRateArr', t: 'Win rate, quarter to date, by ARR', fmt: OS.pct }]],
+    { wr: true, t: 'Win rate, QTD' }]],
   ['Street capacity', [{ street: true }]],
 ];
 // the change on the week before: its direction, whether that is good (up is good, except where up is bad), its words
@@ -1462,11 +1463,11 @@ const monrNode = (tag, attrs, title) => {
   return n;
 };
 // 13 bars of one width, the last in the accent, on a thin baseline; a week with nothing is a bar of no height
-const monrSpark = (row, c) => {
+const monrSpark = (row, c, cls = 'monr-spark', who = '') => {
   const v = row[c.f] || [], weeks = row.weeks || [], n = v.length;
   const ch = monrChg(row[c.f + 'Chg'], c.upBad, c.fmt);
   const said = v.map((x, i) => (weeks[i] || '') + ' ' + c.fmt(x)).join(', ');
-  const s = monrSvg('monr-spark', 10 * n, 40, c.t + ' per week, ' + (weeks[0] || '') + ' to ' + (weeks[n - 1] || '') + ': ' + said + '. Latest ' + c.fmt(v[n - 1]) + (ch.text ? ', ' + (ch.dir === 'flat' ? 'no change' : ch.text) + ' on the week before' : '') + '.');
+  const s = monrSvg(cls, 10 * n, 40, who + c.t + ' per week, ' + (weeks[0] || '') + ' to ' + (weeks[n - 1] || '') + ': ' + said + '. Latest ' + c.fmt(v[n - 1]) + (ch.text ? ', ' + (ch.dir === 'flat' ? 'no change' : ch.text) + ' on the week before' : '') + '.');
   const max = Math.max(0, ...v.map((x) => +x || 0));
   v.forEach((x, i) => {
     const h = max > 0 && +x > 0 ? Math.max(1.5, (+x / max) * 36) : 0;
@@ -1489,8 +1490,12 @@ const monrCell = (row, c) => {
   } else if (c.stat) {
     cell.classList.add('monr-stat');
     cell.append(monrMark(OS.el('b', 'monr-val', c.fmt(row[c.stat])), 'mon_weeks', c.stat, row.key));
-    if (c.stat === 'winRate') cell.append(OS.el('span', 'lane-meta', OS.num(row.wonQ) + ' won, ' + OS.num(row.lostQ) + ' lost'));
-    if (c.stat === 'winRateArr') cell.append(OS.el('span', 'lane-meta', OS.usd(row.wonQArr) + ' won, ' + OS.usd(row.lostQArr) + ' lost'));
+  } else if (c.wr) {
+    // win rate quarter to date: by count and by ARR, with what each counts
+    cell.classList.add('monr-stat');
+    const v = OS.el('div', 'monr-fig');
+    v.append(monrMark(OS.el('b', 'monr-val', OS.pct(row.winRate)), 'mon_weeks', 'winRate', row.key), OS.el('span', 'monr-lbl', 'by count'), monrMark(OS.el('b', 'monr-val', OS.pct(row.winRateArr)), 'mon_weeks', 'winRateArr', row.key), OS.el('span', 'monr-lbl', 'by ARR'));
+    cell.append(v, OS.el('span', 'lane-meta', OS.num(row.wonQ) + ' won, ' + OS.num(row.lostQ) + ' lost · ' + OS.usd(row.wonQArr) + ' won, ' + OS.usd(row.lostQArr) + ' lost'));
   } else if (c.open) {
     cell.classList.add('monr-open');
     const tot = (row.open || []).reduce((a, b) => a + b, 0), parts = (row.open || []).map((v, k) => [k, v]).filter((p) => p[1] > 0);
@@ -1513,45 +1518,117 @@ const monrStreet = (row) => {
   const stat = (t, v, field, sub) => { const c = OS.el('div', 'monr-cell monr-stat'); c.append(OS.el('span', 'monr-lbl', t), field ? monrMark(OS.el('b', 'monr-val', v), 'mon_street', field, row.key) : OS.el('b', 'monr-val', v)); if (sub) c.append(OS.el('span', 'lane-meta', sub)); return c; };
   out.push(stat('Active sellers now', OS.num(row.sellers), null, null));
   if (sr) {
-    out.push(stat('Started in the last 180 days', OS.num(sr.started), 'started', OS.num(sr.startedWon) + ' of them with a first win'));
-    if (sr.noStart) out.push(stat('No start date in HiBob', OS.num(sr.noStart), 'noStart', 'not counted as started'));
-  } else out.push(stat('Started in the last 180 days', '—', null, st === 'loading' ? 'Loading start dates from HiBob.' : 'No start dates: HiBob could not be read here.'));
+    out.push(stat('Started, last 180 days', OS.num(sr.started), 'started', OS.num(sr.startedWon) + ' of them with a first win'));
+    if (sr.noStart) out.push(stat('No HiBob start date', OS.num(sr.noStart), 'noStart', 'not counted as started'));
+  } else out.push(stat('Started, last 180 days', '—', null, st === 'loading' ? 'Loading start dates from HiBob.' : 'No start dates: HiBob could not be read here.'));
   return out;
 };
-const monrRows = (row) => MONR.map(([k, cells]) => {
+// which sources each row is worked out from: a source that came back short (truncated) marks its rows
+const MONR_SRC = ['mon_people', 'mon_created', 'mon_meet', 'mon_moves', 'mon_closed', 'mon_open', 'mon_firstwin'];
+const MONR_NEEDS = { PG: ['mon_created'], Productivity: ['mon_meet', 'mon_closed'], 'Stage progression': ['mon_moves', 'mon_open'], 'W/L': ['mon_closed'], 'Street capacity': ['mon_firstwin'] };
+const monrCut = () => MONR_SRC.filter((id) => { try { const d = dash.data(id); return !!(d && d.status === 'ok' && d.truncated); } catch (e) { return false; } });
+const monrHit = (k, cut) => cut.includes('mon_people') || (MONR_NEEDS[k] || []).some((id) => cut.includes(id));
+const monrRows = (row, cut) => MONR.map(([k, cells]) => {
   const r = OS.el('div', 'monr-row'), box = OS.el('div', 'monr-cells');
   r.append(OS.el('p', 'monr-k', k), box);
-  if (cells[0].street) { box.append(...monrStreet(row)); r.append(OS.el('p', 'lane-meta monr-note', 'Now only: no weekly history yet.')); } else box.append(...cells.map((c) => monrCell(row, c)));
+  if (cells[0].street) box.append(...monrStreet(row), OS.el('p', 'lane-meta monr-note', 'Now only: no weekly history yet.')); else box.append(...cells.map((c) => monrCell(row, c)));
+  if (monrHit(k, cut)) r.append(OS.el('p', 'os-warn monr-note monr-cut', 'Incomplete data: reload.'));
   return r;
 });
 const monrOpen = new Set();
-const monrBlock = (row, flms) => {
-  const sec = OS.el('section', 'monr-blk' + (row.kind === 'flm' ? ' monr-sub' : ''));
-  sec.dataset.key = row.key;
-  const head = OS.el('header', 'monr-head');
-  head.append(OS.el(row.kind === 'flm' ? 'h3' : 'h2', 'monr-h', row.kind === 'emea' ? 'All EMEA' : row.kind === 'flm' ? row.flm : row.region),
-    OS.el('span', 'lane-meta', (row.kind === 'emea' ? 'the regions added up' : row.kind === 'region' && row.head ? row.head : 'first-line manager') + ' · ' + OS.num(row.sellers) + (row.sellers === 1 ? ' active seller' : ' active sellers')));
-  sec.append(head, ...monrRows(row));
+const monrSellers = (row) => OS.num(row.sellers) + (row.sellers === 1 ? ' active seller' : ' active sellers');
+// a block's rows, and under a region its first-line managers (drawn when opened)
+const monrBody = (row, flms, cut) => {
+  const out = monrRows(row, cut);
   if (flms && flms.length) {
     const det = OS.el('details', 'monr-flms'), body = OS.el('div', 'monr-flm-body');
     det.append(OS.el('summary', '', 'First-line managers (' + OS.num(flms.length) + ')'), body);
-    const fill = () => { if (det.open && !body.children.length) body.append(...flms.map((f) => monrBlock(f, null))); };
+    const fill = () => { if (det.open && !body.children.length) body.append(...flms.map((f) => monrBlock(f, null, cut))); };
     det.open = monrOpen.has(row.key);
     fill();
     det.addEventListener('toggle', () => { if (det.open) monrOpen.add(row.key); else monrOpen.delete(row.key); fill(); });
-    sec.append(det);
+    out.push(det);
   }
+  return out;
+};
+const monrBlock = (row, flms, cut) => {
+  const sec = OS.el('section', 'monr-blk' + (row.kind === 'flm' ? ' monr-sub' : ''));
+  sec.dataset.key = row.key;
+  const head = OS.el('header', 'monr-head');
+  head.append(OS.el(row.kind === 'flm' ? 'h3' : 'h2', 'monr-h', row.kind === 'emea' ? 'All EMEA' : row.flm), OS.el('span', 'lane-meta', (row.kind === 'emea' ? 'the regions added up' : 'first-line manager') + ' · ' + monrSellers(row)));
+  sec.append(head, ...monrBody(row, flms, cut));
   return sec;
+};
+// a region folded: its name, head and sellers in the summary; the rows drawn when it is first opened
+const monrFold = (row, flms, cut) => {
+  const det = OS.el('details', 'monr-fold'), sum = OS.el('summary', 'monr-head');
+  det.dataset.key = row.key;
+  sum.append(OS.el('h2', 'monr-h', row.region), OS.el('span', 'lane-meta', (row.head ? row.head + ' · ' : '') + monrSellers(row)));
+  const body = OS.el('div', 'monr-fold-body');
+  det.append(sum, body);
+  const fill = () => { if (det.open && !body.children.length) body.append(...monrBody(row, flms, cut)); };
+  det.open = monrOpen.has('fold|' + row.key);
+  fill();
+  det.addEventListener('toggle', () => { if (det.open) monrOpen.add('fold|' + row.key); else monrOpen.delete('fold|' + row.key); fill(); });
+  return det;
+};
+// the overview under All EMEA: a row per region (and Other, outside EMEA), the latest week and its change, a tiny
+// 13-week chart in each cell; in its own box that scrolls sideways on a phone, the region column staying in view
+const monrUsd3 = (() => { const f = new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 }); return (v) => (v == null || Number.isNaN(+v) ? '—' : (v < 0 && f.format(Math.abs(+v)) !== '0' ? '−$' : '$') + f.format(Math.abs(+v))); })();
+const MONR_CMP = [
+  { f: 'created', t: 'Opps created', fmt: OS.num }, { f: 'createdArr', t: 'ARR created', fmt: monrUsd3 }, { f: 'meetPerSeller', t: 'Meetings per seller', fmt: monrOne },
+  { f: 'fwd', t: 'Moves forward', fmt: OS.num }, { f: 'back', t: 'Moves back', fmt: OS.num, upBad: true },
+  { f: 'wonArr', t: 'Won ARR', fmt: monrUsd3 }, { f: 'lostArr', t: 'Lost ARR', fmt: monrUsd3, upBad: true }, { stat: 'winRate', t: 'Win rate QTD', fmt: OS.pct },
+];
+const monrCmp = (rows, folds, cut) => {
+  const box = OS.el('div', 'monr-cmp'), t = OS.el('table', 'tbl monr-tbl'), head = OS.el('tr');
+  head.append(OS.el('th', 'monr-rh', 'Region'), ...MONR_CMP.map((c) => OS.el('th', 'num', c.t)));
+  const thead = OS.el('thead'); thead.append(head);
+  const tb = OS.el('tbody');
+  for (const r of rows) {
+    const tr = OS.el('tr', r.kind === 'other' ? 'monr-out' : null), th = OS.el('th', 'monr-rh');
+    th.scope = 'row';
+    const fold = folds.get(r.key);
+    if (fold) {
+      const b = OS.el('button', 'lnk', r.region);
+      b.type = 'button';
+      b.addEventListener('click', () => { fold.open = true; if (typeof fold.scrollIntoView === 'function') fold.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+      th.append(b);
+    } else th.append(r.kind === 'other' ? 'Other' : r.region);
+    if (r.kind === 'other') th.append(OS.el('span', 'monr-sm', 'outside EMEA'));
+    tr.append(th);
+    for (const c of MONR_CMP) {
+      const td = OS.el('td', 'num');
+      if (c.stat) td.append(monrMark(OS.el('b', 'monr-val', c.fmt(r[c.stat])), 'mon_weeks', c.stat, r.key), OS.el('span', 'monr-sm', OS.num(r.wonQ) + ' / ' + OS.num(r.wonQ + r.lostQ)));
+      else {
+        const ch = monrChg(r[c.f + 'Chg'], c.upBad, c.fmt), chg = OS.el('span', 'monr-chg ' + ch.dir + (ch.good == null ? '' : ch.good ? ' good' : ' bad'));
+        if (ch.dir === 'up' || ch.dir === 'down') { const a = OS.el('span', 'monr-arr', ch.dir === 'up' ? '▲' : '▼'); a.setAttribute('aria-hidden', 'true'); chg.append(a, ' '); }
+        chg.append(ch.dir === 'flat' ? '=' : ch.text);
+        const line = OS.el('span', 'monr-tl');
+        line.append(monrMark(OS.el('b', 'monr-val', c.fmt(r[c.f + 'Last'])), 'mon_weeks', c.f + 'Last', r.key), chg);
+        td.append(monrSpark(r, c, 'monr-spark monr-mini', (r.kind === 'other' ? 'Other' : r.region) + ', '), line);
+      }
+      tr.append(td);
+    }
+    tb.append(tr);
+  }
+  t.append(thead, tb);
+  box.append(t);
+  const out = [box];
+  if (cut.length) out.unshift(OS.el('p', 'os-warn monr-cut', 'Incomplete data: reload. Some rows below came back short.'));
+  return out;
 };
 const monrState = () => { try { return OS.state('mon_weeks'); } catch (e) { return 'loading'; } };
 const monrData = () => { try { return monrState() === 'ok' ? (dash.data('mon_weeks').data || []) : []; } catch (e) { return []; } };
 dash.draw('mon-regions', (el) => {
   const rows = monrData(), all = rows.find((r) => r.kind === 'emea');
   if (!all || !rows.some((r) => r.sellers > 0)) { el.replaceChildren(); return; }
+  const cut = monrCut();
   const out = [OS.el('p', 'pane-note', 'New Business, sellers only. Weeks run Monday to Sunday, Stockholm time: ' + all.from + ' to the week of ' + all.to + ' (' + all.lastWeek + ', in colour). Beside each chart: that week, and its change on the week before.')];
-  out.push(monrBlock(all, null));
-  for (const r of rows.filter((x) => x.kind === 'region')) out.push(monrBlock(r, rows.filter((f) => f.kind === 'flm' && f.region === r.region)));
-  const o = rows.find((r) => r.kind === 'other');
+  out.push(monrBlock(all, null, cut));
+  const regions = rows.filter((x) => x.kind === 'region'), o = rows.find((r) => r.kind === 'other');
+  const folds = new Map(regions.map((r) => [r.key, monrFold(r, rows.filter((f) => f.kind === 'flm' && f.region === r.region), cut)]));
+  out.push(...monrCmp(regions.concat(o ? [o] : []), folds, cut), ...folds.values());
   if (o) {
     const sum = (k) => (o[k] || []).reduce((a, b) => a + (+b || 0), 0);
     const p = OS.el('p', 'lane-meta monr-other', 'Not in a region (in no region and not in All EMEA): ');
@@ -1560,8 +1637,26 @@ dash.draw('mon-regions', (el) => {
   }
   el.replaceChildren(...out);
 });
-dash.draw('monr-note', () => { const s = monrState(); pickNote('monr', s === 'ok' ? (monrData().some((r) => r.sellers > 0) ? '' : 'empty') : s); });
-OS.monr = { chg: monrChg, MONR };
+// the sentence under the regions: loading (and, after three minutes with no answer, that it is still loading), not
+// connected, failed, no sellers; and beside the drawn weeks, that a source came back short or that a new week has begun
+// since the queries were sent (the weeks end on the Monday they were sent with)
+const MONR_SLOW = 180000, monrWait = { since: 0, t: null };
+const monrStale = () => { try { const p = dash.params() || {}; return !!p.mon_until && typeof window.OS_MON_DATES === 'function' && window.OS_MON_DATES(Date.now()).mon_until !== p.mon_until; } catch (e) { return false; } };
+dash.draw('monr-note', () => {
+  let s = monrState();
+  if (s === 'loading') {
+    if (!monrWait.since) monrWait.since = Date.now();
+    const left = monrWait.since + MONR_SLOW - Date.now();
+    if (left <= 0) s = 'slow';
+    else if (!monrWait.t) monrWait.t = setTimeout(() => { monrWait.t = null; dash.draw('monr-note'); }, left + 250);
+  } else { monrWait.since = 0; if (monrWait.t) { clearTimeout(monrWait.t); monrWait.t = null; } }
+  const has = s === 'ok' && monrData().some((r) => r.sellers > 0);
+  const on = new Set([s === 'ok' ? (has ? '' : 'empty') : s]);
+  if (has && monrCut().length) on.add('cut');
+  if (has && monrStale()) on.add('stale');
+  pickNote('monr', [...on]);
+});
+OS.monr = { chg: monrChg, MONR, MONR_CMP, MONR_NEEDS, SLOW: MONR_SLOW };
 
 
 // ===================== MONDAY (the weekly review, for the meeting with Leo) =====================

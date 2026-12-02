@@ -99,7 +99,7 @@ const withText = (name, text) => ({ ...DOC, sections: [{ name, text }] });
   ok(subs.length === 1 && typeof subs[0].error === 'function', 'one subscription to hub/weekly, with an error callback', subs.length);
   ok((core.match(/'hub\/weekly'/g) || []).length === 1 && (ck.match(/'hub\/weekly'/g) || []).length === 1 && /if \(!weekly\(\)\) S\.subs\.push\(db\.doc\('hub\/weekly'\)\.onSnapshot/.test(ck) && /const w = window\.OS\.weekly;/.test(ck),
     'the cockpit reads the review from OS.weekly, and subscribes itself only where the page has no such module');
-  ok(/'leo-at', 'mon-at'\]/.test(ck), 'the cockpit\'s first tick of a new day asks for mon-at again (a page left open into Monday turns amber)');
+  ok(/'leo-at', 'mon-at', 'monr-note'\]/.test(ck), 'the cockpit\'s first tick of a new day asks for mon-at again (a page left open into Monday turns amber), and for the regions\' note (it then says a new week has begun)');
   const push = (d) => subs[0].next(snapOf('hub/weekly', d));
   let heard = 0; const off = OS.docs.on(() => { heard++; });
 

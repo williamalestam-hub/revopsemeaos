@@ -22,7 +22,8 @@ for (const k of ['innerHTML', 'outerHTML']) Object.defineProperty(Node.prototype
 Node.prototype.insertAdjacentHTML = function () { HTML_SET.push('insertAdjacentHTML'); throw new Error('insertAdjacentHTML was called'); };
 const D = path.join(__dirname, '../../dashboard/');
 const calcs = {}, draws = {}, loaders = {}, DATA = {};
-global.dash = { loader: (id, o) => { loaders[id] = o; }, calc: (id, o) => { calcs[id] = o; }, draw: (n, fn) => { if (fn) draws[n] = fn; }, params: () => ({ region: 'All', mgr: '', person: '' }), setParams: () => {}, onData: () => {}, colors: Array(8).fill('#111'), setLink: () => {},
+let PARAMS = { region: 'All', mgr: '', person: '' };
+global.dash = { loader: (id, o) => { loaders[id] = o; }, calc: (id, o) => { calcs[id] = o; }, draw: (n, fn) => { if (fn) draws[n] = fn; }, params: () => PARAMS, setParams: () => {}, onData: () => {}, colors: Array(8).fill('#111'), setLink: () => {},
   data: (id) => DATA[id] || { status: 'loading', data: [] } };
 global.d3 = { utcFormat: () => (d) => d.toISOString().slice(0, 10), format: (f) => (v) => (f === '.0%' ? Math.round(v * 100) + '%' : f === ',' ? Math.round(v).toLocaleString('en') : String(v)), max: () => 0, select: () => ({ selectAll: () => ({ remove() {} }) }) };
 let QSA = 0;
@@ -38,7 +39,7 @@ const cls = (el, c) => find(el, (n) => String(n.className || n.attrs.class || ''
 const tags = (el, t) => find(el, (n) => n.tagName === t);
 const html = fs.readFileSync(D + 'index.html', 'utf8'), monJs = fs.readFileSync(D + 'os-calcs-mon.js', 'utf8'), drawJs = fs.readFileSync(D + 'os-draw.js', 'utf8'), core = fs.readFileSync(D + 'os-core.js', 'utf8');
 const css = fs.readFileSync(D + 'os.css', 'utf8'), DS = JSON.parse(fs.readFileSync(D + 'datasets.json', 'utf8')), store = fs.readFileSync(D + 'build_store.py', 'utf8');
-for (const m of html.matchAll(/<p class="os-empty" data-note-for="([a-z]+)" data-note="([a-z]+)" hidden>([^<]+)<\/p>/g)) { const p = new Node('p'); p.dataset.noteFor = m[1]; p.dataset.note = m[2]; p.textContent = m[3]; p.hidden = true; NOTES.push(p); }
+for (const m of html.matchAll(/<p class="os-(?:empty|warn)" data-note-for="([a-z]+)" data-note="([a-z]+)" hidden>([^<]+)<\/p>/g)) { const p = new Node('p'); p.dataset.noteFor = m[1]; p.dataset.note = m[2]; p.textContent = m[3]; p.hidden = true; NOTES.push(p); }
 const note = () => { draws['monr-note'](new Node('span')); return NOTES.filter((p) => p.dataset.noteFor === 'monr' && !p.hidden).map((p) => p.dataset.note); };
 
 // the region table, read from the file: [{ region, head, managers }]
@@ -55,11 +56,14 @@ const OTHER = ID(++n); PEOPLE.push({ userId: OTHER, active: true, role: 'AE-EMEA
 const GONE = ID(++n); PEOPLE.push({ userId: GONE, active: false, role: 'AE-EMEA-FR', manager: TABLE[2].managers[0], director: TABLE[2].head });
 const first = PEOPLE[0].userId, inRegion = (i) => PEOPLE.find((p) => TABLE[i].managers.includes(p.manager)).userId;
 
+let finished = false;
+process.on('exit', () => { if (!finished) { console.log('FAIL the test stopped before its end (a promise that never settled?)'); process.exitCode = 1; } });
 (async () => {
   // ---- 1. the page and the queries ----
   const sec = (html.match(/<section class="scr" id="monday" data-page="monday" hidden>[\s\S]*?<\/section>/) || [''])[0];
   ok(/<div class="monr" data-draw="mon-regions" data-source="mon_weeks mon_street"><\/div>/.test(sec) && /<span class="msg-slot" data-draw="monr-note"><\/span>/.test(sec), 'the regions\' drawing and its note are stored empty, the drawing marked with both calcs');
-  ok(same(NOTES.filter((p) => p.dataset.noteFor === 'monr').map((p) => p.dataset.note), ['loading', 'empty', 'connect', 'error']) && NOTES.filter((p) => p.dataset.noteFor === 'monr').every((p) => p.textContent.length < 70), 'four short sentences, stored hidden: loading, no sellers, connect, error');
+  ok(same(NOTES.filter((p) => p.dataset.noteFor === 'monr').map((p) => p.dataset.note), ['loading', 'empty', 'connect', 'error', 'slow', 'cut', 'stale']) && NOTES.filter((p) => p.dataset.noteFor === 'monr').every((p) => p.textContent.length < 90), 'seven short sentences, stored hidden: loading, no sellers, connect, error, still loading, incomplete, a new week');
+  ok(sec.indexOf('data-draw="monr-note"') < sec.indexOf('data-draw="mon-regions"') && /data-note="cut" hidden>Incomplete data: reload\./.test(sec) && /data-note="stale" hidden>[^<]*Reload for this week\./.test(sec), 'the sentences stand above the regions; "Incomplete data: reload." and "Reload for this week." among them');
   ok(!/<script|<style|\son[a-z]+=|style="/.test(sec), 'no inline script, style or handler in the section');
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
   ok(scripts.indexOf('os-calcs-mon.js') === scripts.indexOf('os-calcs-conv.js') + 1 && scripts.indexOf('os-calcs-mon.js') < scripts.indexOf('os-draw.js') && /'os-calcs-mon\.js'/.test(store), 'os-calcs-mon.js is loaded after the conversion calcs, before the drawings, and stored by build_store.py');
@@ -70,7 +74,7 @@ const first = PEOPLE[0].userId, inRegion = (i) => PEOPLE.find((p) => TABLE[i].ma
   ok(MON.every((k) => !WORD.test(DS[k].source.args.q) && !FUNC.test(DS[k].source.args.q)), 'no Salesforce date word and no date function in any of them', MON.filter((k) => WORD.test(DS[k].source.args.q) || FUNC.test(DS[k].source.args.q)));
   const sel = (k) => DS[k].source.args.q.split(/\sFROM\s/)[0];
   const bare = (k) => sel(k).replace(/(UserRole|Manager)\.Name|COUNT\(Id\)|(Opportunity\.)?OwnerId/g, '');
-  ok(MON.every((k) => !/\bName\b|Account/.test(bare(k))) && MON.filter((k) => k !== 'mon_people').every((k) => !/\bId\b/.test(bare(k))) && /^SELECT Id userId,/.test(sel('mon_people')), 'no opportunity or account name and no record Id is read: owner Ids, and the sellers\' own user Ids and managers\' names', MON.map(bare));
+  ok(MON.every((k) => !/\bName\b|Account/.test(bare(k))) && MON.filter((k) => k !== 'mon_people').every((k) => !/\bId\b/.test(bare(k))) && /^SELECT Id userId,/.test(sel('mon_people')), 'no opportunity or account name and no record Id is selected: owner Ids, and the sellers\' own user Ids and managers\' names', MON.map(bare));
   const blanks = (k) => [...DS[k].source.args.q.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]);
   ok(MON.every((k) => blanks(k).every((b) => DS[k].source.rules && /^\^20\[0-9\]\{2\}/.test(DS[k].source.rules[b].pattern))) && blanks('mon_created').join() === 'mon_since,mon_until' && blanks('mon_open').join() === 'mon_qfrom,mon_qto', 'each bound is a {{blank}} with a date pattern for its rule');
   ok(['mon_created', 'mon_meet', 'mon_moves'].every((k) => /ORDER BY/.test(DS[k].source.args.q) && /LIMIT 2000$/.test(DS[k].source.args.q)) && ['mon_people', 'mon_closed', 'mon_open', 'mon_firstwin'].every((k) => /LIMIT 2000$/.test(DS[k].source.args.q)), 'every query ends in LIMIT 2000; the three long ones are ordered for paging');
@@ -186,11 +190,16 @@ const first = PEOPLE[0].userId, inRegion = (i) => PEOPLE.find((p) => TABLE[i].ma
   const d1 = draw();
   ok(d1.el.children.length > 0 && same(note(), []), 'the weeks arrive: no sentence shows');
 
-  // ---- 8. what is drawn ----
-  const blocks = d1.el.children.filter((c) => c.tagName === 'SECTION');
-  ok(blocks.length === 8 && blocks[0].dataset.key === 'EMEA' && blocks.slice(1).map((b) => b.dataset.key).join() === TABLE.map((r) => 'R|' + r.region).join(), 'All EMEA, then one block per region in the table\'s order', blocks.map((b) => b.dataset.key));
+  // ---- 8. what is drawn: All EMEA open, the overview, each region folded ----
+  const kids = (d) => d.el.children;
+  const folds = (d) => kids(d).filter((c) => c.tagName === 'DETAILS' && c.className === 'monr-fold');
+  const openFold = (f) => { f.open = true; fire(f, 'toggle'); return f; };
+  ok(kids(d1)[1].tagName === 'SECTION' && kids(d1)[1].dataset.key === 'EMEA' && kids(d1)[2].className === 'monr-cmp' && same(folds(d1).map((f) => f.dataset.key), TABLE.map((r) => 'R|' + r.region)) && kids(d1).filter((c) => c.tagName === 'SECTION').length === 1,
+    'All EMEA first, as a block; under it the overview; then one folded block per region, in the table\'s order', kids(d1).map((c) => c.tagName + '.' + c.className));
+  ok(folds(d1).every((f) => f.open === false && cls(f, 'monr-fold-body')[0].children.length === 0 && tags(f, 'H2')[0].textContent === TABLE.find((r) => 'R|' + r.region === f.dataset.key).region), 'every region stands closed, its name in the summary, its rows not drawn until opened');
+  const blocks = [kids(d1)[1]].concat(folds(d1).map(openFold).map((f) => cls(f, 'monr-fold-body')[0]));
   const rowNames = (b) => cls(b, 'monr-k').filter((k) => k.textContent).map((k) => k.textContent);
-  ok(blocks.every((b) => same(rowNames(b).slice(0, 5), ['PG', 'Productivity', 'Stage progression', 'W/L', 'Street capacity'])), 'every block has the same five rows, in the meeting\'s order', rowNames(blocks[0]));
+  ok(blocks.length === 8 && blocks.every((b) => same(rowNames(b).slice(0, 5), ['PG', 'Productivity', 'Stage progression', 'W/L', 'Street capacity'])), 'opened, every region has the same five rows as All EMEA, in the meeting\'s order', rowNames(blocks[0]));
   const svgs = tags(blocks[0], 'SVG').filter((s) => s.attrs.class === 'monr-spark');
   ok(svgs.length === 9 && svgs.every((s) => tags(s, 'RECT').length === 13 && tags(s, 'RECT').every((r) => r.attrs.width === '8') && tags(s, 'LINE').length === 1), 'nine weekly charts a block, each 13 bars of one width on one baseline', svgs.length);
   ok(svgs.every((s) => tags(s, 'RECT').filter((r) => r.attrs.class === 'is-last').length === 1 && tags(s, 'RECT')[12].attrs.class === 'is-last'), 'the latest week, and only it, is marked for the accent');
@@ -200,53 +209,72 @@ const first = PEOPLE[0].userId, inRegion = (i) => PEOPLE.find((p) => TABLE[i].ma
   const eRow = row(rows, 'EMEA');
   ok(['created', 'createdArr', 'meetPerSeller', 'fwd', 'back', 'won', 'wonArr', 'lost', 'lostArr'].every((f, j) => tags(svgs[j], 'RECT').every((r, i) => (+r.attrs.height === 0) === !(+eRow[f][i] > 0) && +r.attrs.height <= 36)), 'an empty week is a bar of no height, a week with something is seen, none taller than the chart');
   const cellOf = (b, label) => cls(b, 'monr-cell').find((c) => c.children[0].textContent === label);
-  const back = cellOf(blocks[1], 'Stage moves back'), fwd = cellOf(blocks[1], 'Stage moves forward'), lost = cellOf(blocks[1], 'Lost');
+  const back = cellOf(blocks[1], 'Moves back'), fwd = cellOf(blocks[1], 'Moves forward'), lost = cellOf(blocks[1], 'Lost');
   const chgEl = (c) => cls(c, 'monr-chg')[0];
   ok(chgEl(back).className === 'monr-chg up bad' && /▲/.test(chgEl(back).textContent) && /\+1$/.test(chgEl(back).textContent) && cls(back, 'monr-arr')[0].attrs['aria-hidden'] === 'true', 'one more move back than the week before: ▲ +1, red', chgEl(back).className);
   ok(chgEl(fwd).className === 'monr-chg up good' && chgEl(lost).className === 'monr-chg up bad', 'forward up: green; lost up: red', [chgEl(fwd).className, chgEl(lost).className]);
   const val = cls(cellOf(blocks[0], 'Opps created'), 'monr-val')[0];
   ok(val.textContent === '2' && val.dataset.source === 'mon_weeks' && val.dataset.field === 'createdLast' && val.dataset.where === 'key=EMEA', 'the latest value stands beside its chart, marked to its calc field');
   ok(cls(blocks[1], 'monr-val').some((v) => v.dataset.where === 'key=' + encodeURIComponent(R1)), 'a region\'s marks name its row (the key percent-encoded)');
-  const wr = cellOf(blocks[1], 'Win rate, quarter to date, by count');
-  ok(cls(wr, 'monr-val')[0].textContent === '50%' && /3 won, 3 lost/.test(wr.textContent) && cls(cellOf(blocks[1], 'Win rate, quarter to date, by ARR'), 'monr-val')[0].textContent === '25%', 'win rate quarter to date, by count and by ARR, with what it counts', wr.textContent);
-  const stack = tags(cellOf(blocks[1], 'Open, closing this quarter, by stage'), 'SVG')[0];
+  const wr = cellOf(blocks[1], 'Win rate, QTD');
+  ok(same(cls(wr, 'monr-val').map((v) => [v.textContent, v.dataset.field]), [['50%', 'winRate'], ['25%', 'winRateArr']]) && /by count.*by ARR/.test(wr.textContent) && /3 won, 3 lost · \$101 won, \$300 lost/.test(wr.textContent), 'win rate quarter to date, by count and by ARR, with what each counts', wr.textContent);
+  const stack = tags(cellOf(blocks[1], 'Open this quarter, by stage'), 'SVG')[0];
   ok(stack.attrs.class === 'monr-stack' && same(tags(stack, 'RECT').map((r) => r.attrs.class), ['s0', 's5']) && /stage 0 \$10, stage 5 \$30/.test(stack.attrs['aria-label']), 'open this quarter: one stacked bar, a part per stage with something open, said in words', stack.attrs['aria-label']);
   ok(cls(d1.el, 'monr-other').length === 1 && /^Not in a region .*1 active seller; in 13 weeks 1 opps created, 0 won, 0 lost\.$/.test(cls(d1.el, 'monr-other')[0].textContent), 'Other: its total once, small, at the end', cls(d1.el, 'monr-other')[0] && cls(d1.el, 'monr-other')[0].textContent);
-  ok(/^New Business, sellers only\. Weeks run Monday to Sunday, Stockholm time: 31 Aug to the week of 23 Nov \(23 Nov–29 Nov, in colour\)/.test(d1.el.children[0].textContent), 'the line on top says what the weeks are', d1.el.children[0].textContent);
+  ok(/^New Business, sellers only\. Weeks run Monday to Sunday, Stockholm time: 31 Aug to the week of 23 Nov \(23 Nov–29 Nov, in colour\)/.test(kids(d1)[0].textContent), 'the line on top says what the weeks are', kids(d1)[0].textContent);
+
+  // ---- 8b. the overview table ----
+  const tbl = tags(kids(d1)[2], 'TABLE')[0], trs = tags(tags(tbl, 'TBODY')[0], 'TR');
+  const heads = tags(tags(tbl, 'THEAD')[0], 'TH').map((h) => h.textContent);
+  ok(same(heads, ['Region', 'Opps created', 'ARR created', 'Meetings per seller', 'Moves forward', 'Moves back', 'Won ARR', 'Lost ARR', 'Win rate QTD']), 'the overview\'s columns', heads);
+  ok(trs.length === 8 && same(trs.slice(0, 7).map((t) => t.children[0].textContent), TABLE.map((r) => r.region)) && /^Otheroutside EMEA$/.test(trs[7].children[0].textContent) && trs[7].className === 'monr-out', 'a row per region in the table\'s order, then Other, marked as outside EMEA', trs.map((t) => t.children[0].textContent));
+  ok(trs.every((t) => t.children[0].tagName === 'TH' && t.children[0].className === 'monr-rh' && t.children.length === 9) && /\.monr-tbl \.monr-rh \{ position: sticky; left: 0;/.test(css) && /\.monr-cmp \{[^}]*overflow-x: auto/.test(css) && /\.monr-tbl \{[^}]*min-width: 44rem/.test(css), 'on a phone it scrolls sideways in its own box, the region column sticking');
+  const c1 = trs[0].children[1];
+  ok(tags(c1, 'SVG')[0].attrs.class === 'monr-spark monr-mini' && tags(tags(c1, 'SVG')[0], 'RECT').length === 13 && /^EMEA North|^/.test(tags(c1, 'SVG')[0].attrs['aria-label']) && tags(c1, 'SVG')[0].attrs['aria-label'].startsWith(TABLE[0].region + ', Opps created per week,') && cls(c1, 'monr-val')[0].textContent === '1' && cls(c1, 'monr-val')[0].dataset.where === 'key=' + encodeURIComponent(R1),
+    'each cell: a tiny 13-week chart that says its region and numbers, the latest week marked to its field', tags(c1, 'SVG')[0].attrs['aria-label']);
+  ok(cls(trs[0].children[5], 'monr-chg')[0].className === 'monr-chg up bad' && cls(trs[0].children[4], 'monr-chg')[0].className === 'monr-chg up good' && /50%/.test(trs[0].children[8].textContent) && /3 \/ 6/.test(trs[0].children[8].textContent), 'the same arrows and colours as the blocks; win rate with won of closed', trs[0].children[8].textContent);
+  const fd = folds(d1)[3]; fd.open = false; fire(fd, 'toggle');
+  fire(tags(trs[3].children[0], 'BUTTON')[0], 'click');
+  ok(fd.open === true, 'a region\'s name in the overview opens its block');
 
   // ---- 9. street capacity ----
   const street = (b) => cls(b, 'monr-row').find((r) => r.children[0].textContent === 'Street capacity');
-  ok(/Active sellers now/.test(street(blocks[0]).textContent) && /Started in the last 180 days—No start dates: HiBob could not be read here\./.test(street(blocks[0]).textContent) && /no weekly history yet/.test(street(blocks[0]).textContent) && tags(street(blocks[0]), 'SVG').length === 0, 'without HiBob: sellers counted, start dates said to be missing, no chart', street(blocks[0]).textContent);
+  ok(/Active sellers now/.test(street(blocks[0]).textContent) && /Started, last 180 days—No start dates: HiBob could not be read here\./.test(street(blocks[0]).textContent) && /no weekly history yet/.test(street(blocks[0]).textContent) && tags(street(blocks[0]), 'SVG').length === 0, 'without HiBob: sellers counted, start dates said to be missing, no chart', street(blocks[0]).textContent);
   const PC = [{ sfUserId: S0, startDate: '2026-10-01' }, { sfUserId: S1, startDate: '2025-01-10' }, { sfUserId: S2, startDate: '2026-12-20' }];
   const st = calcs.mon_street.fn(sellers, [{ userId: S0, firstWin: '2026-11-20' }, { userId: S1, firstWin: '2025-03-01' }], PC);
   const s1 = st.find((r) => r.key === R1), sE = st.find((r) => r.key === 'EMEA');
   ok(s1.sellers === act && s1.started === 1 && s1.startedWon === 1 && s1.noStart === act - 2 && sE.started === 1, 'started in the last 180 days (by the HiBob start date), and of those with a first win; a start date still to come is not a start', [s1, sE.started]);
   ok(calcs.mon_street.fn(sellers, [{ userId: S0, firstWin: '2026-09-01' }], PC).find((r) => r.key === R1).startedWon === 0, 'a win before the start date is not their first win here');
   DATA.mon_street = { status: 'ok', data: st };
-  const d2 = draw(), b2 = d2.el.children.filter((c) => c.tagName === 'SECTION')[1];
-  ok(/Started in the last 180 days1/.test(street(b2).textContent) && /1 of them with a first win/.test(street(b2).textContent) && cls(street(b2), 'monr-val').some((v) => v.dataset.source === 'mon_street' && v.dataset.field === 'started'), 'with HiBob: how many started and how many of them have won, marked to mon_street', street(b2).textContent);
+  const d2 = draw(), f2 = openFold(folds(d2)[0]);
+  ok(/Started, last 180 days1/.test(street(f2).textContent) && /1 of them with a first win/.test(street(f2).textContent) && cls(street(f2), 'monr-val').some((v) => v.dataset.source === 'mon_street' && v.dataset.field === 'started'), 'with HiBob: how many started and how many of them have won, marked to mon_street', street(f2).textContent);
+  ok(folds(draw())[0].open === true, 'a region William opened stays open when the tab is drawn again');
 
   // ---- 10. the first-line managers ----
-  let det = tags(b2, 'DETAILS')[0], body = cls(det, 'monr-flm-body')[0];
+  let det = cls(f2, 'monr-flms')[0], body = cls(det, 'monr-flm-body')[0];
   ok(det.open === false && body.children.length === 0 && /^First-line managers \(\d+\)$/.test(tags(det, 'SUMMARY')[0].textContent), 'a region\'s first-line managers stand folded, not drawn until opened');
   WROTE.length = 0; det.open = true; fire(det, 'toggle');
   const flms = body.children;
   ok(flms.length === TABLE[0].managers.length + 1 && flms.every((f) => same(rowNames(f).slice(0, 5), ['PG', 'Productivity', 'Stage progression', 'W/L', 'Street capacity'])) && flms.every((f) => tags(f, 'DETAILS').length === 0), 'opened: one block per first-line manager, with the same rows (and nothing folded under them)', flms.length);
   const inside = (root, nd) => { let hit = false; walk(root, (x) => { if (x === nd) hit = true; }); return hit; };
   ok(WROTE.every((nd) => inside(d2.el, nd)), 'opening writes only inside the drawing');
-  const d3b = draw(), b3 = d3b.el.children.filter((c) => c.tagName === 'SECTION')[1]; det = tags(b3, 'DETAILS')[0];
-  ok(det.open === true && cls(det, 'monr-flm-body')[0].children.length === flms.length, 'one William opened stays open, and drawn, when the tab is drawn again');
-  det.open = false; fire(det, 'toggle'); ok(tags(draw().el.children.filter((c) => c.tagName === 'SECTION')[1], 'DETAILS')[0].open === false, '... and closed when he closed it');
+  det = cls(folds(draw())[0], 'monr-flms')[0];
+  ok(det.open === true && cls(det, 'monr-flm-body')[0].children.length === flms.length, 'first-line managers William opened stay open, and drawn, when the tab is drawn again');
+  det.open = false; fire(det, 'toggle'); ok(cls(folds(draw())[0], 'monr-flms')[0].open === false, '... and closed when he closed them');
+  for (const f of folds(draw())) { if (f.open) { f.open = false; fire(f, 'toggle'); } }
+  ok(folds(draw()).every((f) => !f.open), 'and every region closed again when he closed them');
 
   // ---- 11. it writes only inside its own element, and never sets HTML ----
   const d4 = draw();
-  ok(WROTE.length > 0 && WROTE.every((nd) => inside(d4.el, nd)) && d4.before.textContent === 'untouched' && d4.parent.children.length === 2, 'the drawing writes into its own element and nothing else: the element beside it is untouched', WROTE.filter((nd) => !inside(d4.el, nd)).map((x) => x.tagName));
+  openFold(folds(d4)[1]);
+  fire(tags(kids(d4)[2], 'BUTTON')[2], 'click');
+  ok(WROTE.length > 0 && WROTE.every((nd) => inside(d4.el, nd)) && d4.before.textContent === 'untouched' && d4.parent.children.length === 2, 'the drawing, its folds and the overview\'s links write into its own element and nothing else: the element beside it is untouched', WROTE.filter((nd) => !inside(d4.el, nd)).map((x) => x.tagName));
   ok(QSA === 0, 'it looks nothing up in the document');
   ok(HTML_SET.length === 0, 'no drawing set innerHTML or outerHTML, or called insertAdjacentHTML', HTML_SET);
   const code = monJs + drawJs.slice(drawJs.indexOf('// ===================== REGION WEEKS'), drawJs.indexOf('// ===================== MONDAY (the weekly review'));
   ok(code.length > 8000 && !/innerHTML|outerHTML|insertAdjacentHTML|document\.write|createContextualFragment|DOMParser|\.href\b/.test(code), 'the Monday region code names no innerHTML, no HTML parser and no link');
   const allEls = find(d4.el, () => true);
-  ok(allEls.every((x) => ['DIV', 'SECTION', 'HEADER', 'H2', 'H3', 'P', 'SPAN', 'B', 'DETAILS', 'SUMMARY', 'SVG', 'RECT', 'LINE', 'TITLE', '#TEXT'].includes(x.tagName)), 'only its own plain elements', [...new Set(allEls.map((x) => x.tagName))]);
+  ok(allEls.every((x) => ['DIV', 'SECTION', 'HEADER', 'H2', 'H3', 'P', 'SPAN', 'B', 'DETAILS', 'SUMMARY', 'SVG', 'RECT', 'LINE', 'TITLE', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'BUTTON', '#TEXT'].includes(x.tagName)), 'only its own plain elements', [...new Set(allEls.map((x) => x.tagName))]);
 
   // ---- 12. the paged loader ----
   const mk = (k, v) => ({ attributes: { type: 'AggregateResult' }, [k]: v });
@@ -261,16 +289,116 @@ const first = PEOPLE[0].userId, inRegion = (i) => PEOPLE.find((p) => TABLE[i].ma
   got = await loaders.mon_meet.fn({ answer: { done: true, records: Array.from({ length: 2000 }, (_, i) => mk('day', i < 1990 ? '2026-09-0' + (1 + (i % 9)) : '2026-11-06')) }, args: { q: QM }, call: async (t, a) => { asked.push(a.q); return { done: true, records: [mk('day', '2026-11-06')] }; } });
   ok(got.rows.length === 1991 && /WHERE ActivityDate >= 2026-11-06 AND /.test(asked[0]), 'by day for meetings: the last day asked again whole', [got.rows.length, asked[0] && asked[0].slice(0, 60)]);
   got = await loaders.mon_meet.fn({ answer: { done: true, records: Array.from({ length: 2000 }, () => mk('day', '2026-11-06')) }, args: { q: QM }, call: async () => { throw new Error('not asked'); } });
-  ok(got.cut === true && got.rows.length === 2000, 'a day that alone fills a call is marked cut, not asked forever');
+  ok(got.truncated === true && got.rows.length === 2000, 'a day that alone fills a call is marked truncated, not asked forever');
   let calls = 0;
   got = await loaders.mon_created.fn({ answer: { done: true, records: Array.from({ length: 2000 }, (_, i) => mk('at', '2026-09-01T10:00:' + String(Math.floor(i / 40)).padStart(2, '0') + '.000+0000')) }, args: { q: Q },
     call: async () => { calls++; return { done: true, records: Array.from({ length: 2000 }, (_, i) => mk('at', '2026-09-' + String(2 + calls).padStart(2, '0') + 'T10:00:' + String(Math.floor(i / 40)).padStart(2, '0') + '.000+0000')) }; } });
-  ok(calls === 11 && got.cut === true, 'at most twelve calls a load; one that stops short is marked cut', [calls, got.cut]);
+  ok(calls === 11 && got.truncated === true, 'at most twelve calls a load; one that stops short is marked truncated', [calls, got.truncated]);
   got = await loaders.mon_moves.fn({ answer: { done: true, records: [{ attributes: {}, CreatedDate: '2026-11-25T10:00:00.000+0000', OldValue: '1 - Solution agreement', NewValue: 3, Opportunity: { attributes: { type: 'Opportunity' }, OwnerId: ID(1) } }] }, args: { q: DS.mon_moves.source.args.q }, call: null });
   ok(same(got.rows, [{ at: '2026-11-25T10:00:00.000+0000', oldValue: '1 - Solution agreement', newValue: '3', userId: ID(1) }]), 'a stage change becomes when, before, after and the owner\'s Id (taken out of its opportunity, whose own Id is dropped)', got.rows);
   let threw = null; try { await loaders.mon_created.fn({ answer: [{ errorCode: 'MALFORMED_QUERY', message: 'bad' }], args: { q: Q } }); } catch (x) { threw = x.message; }
   ok(threw === 'bad', 'Salesforce\'s error fails the load in its own words');
 
+  // ---- 13. a load that fails part way fails; one that stops short says so ----
+  // six calls of stage changes, the third further call failing: the whole load fails (it used to keep the oldest weeks
+  // and draw the latest as quiet)
+  const QV = DS.mon_moves.source.args.q;
+  const hist = (day, n) => Array.from({ length: n }, (_, i) => ({ attributes: { type: 'OpportunityFieldHistory', url: '/x/017' }, CreatedDate: '2026-' + day + 'T10:' + String(Math.floor(i / 60) % 60).padStart(2, '0') + ':' + String(i % 60).padStart(2, '0') + '.000+0000', OldValue: '1 - a', NewValue: '2 - b', Opportunity: { attributes: { url: '/x/006' }, OwnerId: S0 } }));
+  const days = ['09-01', '09-10', '09-20', '10-01', '10-10', '11-20'];
+  let k = 0, failAt = 3; threw = null; got = null;
+  try { got = await loaders.mon_moves.fn({ answer: { done: true, records: hist(days[0], 2000) }, args: { q: QV }, call: async () => { k++; if (k === failAt) throw new Error('timeout'); return { done: true, records: hist(days[k], k < 5 ? 2000 : 30) }; } }); } catch (x) { threw = x.message; }
+  ok(got === null && /^Salesforce stopped answering part way \(call 4\): timeout\. Reload to try again\.$/.test(threw || ''), 'a further call that fails fails the whole load, saying so (no oldest-weeks-only result)', [threw, got && got.rows.length]);
+  k = 0; failAt = 0;
+  got = await loaders.mon_moves.fn({ answer: { done: true, records: hist(days[0], 2000) }, args: { q: QV }, call: async () => { k++; return { done: true, records: hist(days[k], k < 5 ? 2000 : 30) }; } });
+  ok(got.rows.length === 5 * 1999 + 30 && got.truncated === false && got.rows.every((r) => Object.keys(r).join() === 'at,oldValue,newValue,userId'), 'when every call answers: all rows, not truncated, and nothing of the record addresses kept', [got.rows.length, got.truncated]);
+  { // a further call that never answers: given up after 90 seconds (the clock is made fast here)
+    const realST = global.setTimeout; global.setTimeout = (f, ms, ...x) => realST(f, ms >= 60000 ? 1 : ms, ...x);
+    threw = null; try { threw = await Promise.race([loaders.mon_moves.fn({ answer: { done: true, records: hist(days[0], 2000) }, args: { q: QV }, call: () => new Promise(() => {}) }), new Promise((r) => realST(() => r('still waiting after 2 seconds'), 2000))]); } catch (x) { threw = x.message; }
+    global.setTimeout = realST;
+    ok(/no answer within 90 seconds/.test(threw || ''), 'a further call that never answers fails the load after 90 seconds', threw);
+  }
+  const QC = DS.mon_closed.source.args.q;
+  const closedRows = (n) => ({ done: true, records: Array.from({ length: n }, () => ({ attributes: { type: 'AggregateResult' }, day: '2026-11-25', won: true, n: 1, arr: 1, userId: S0 })) });
+  ok(loaders.mon_closed.fn({ answer: closedRows(2000), args: { q: QC } }).truncated === true && loaders.mon_closed.fn({ answer: closedRows(1075), args: { q: QC } }).truncated === false && ['mon_people', 'mon_open', 'mon_firstwin'].every((id) => loaders[id].fn({ answer: closedRows(2000), args: { q: DS[id].source.args.q } }).truncated === true),
+    'a one-call source whose answer fills its LIMIT is marked truncated (the type then says so on the data)');
+  DATA.mon_moves = { status: 'ok', data: [], truncated: true };
+  let d5 = draw();
+  const rowOf = (b, k) => cls(b, 'monr-row').find((r) => r.children[0].textContent === k);
+  ok(same(note(), ['cut']) && /^Incomplete data: reload\./.test(kids(d5).find((c) => c.className === 'os-warn monr-cut').textContent), 'a source that came back short: "Incomplete data: reload" above the regions and above the overview');
+  ok(cls(rowOf(kids(d5)[1], 'Stage progression'), 'monr-cut').length === 1 && ['PG', 'Productivity', 'W/L', 'Street capacity'].every((k) => cls(rowOf(kids(d5)[1], k), 'monr-cut').length === 0) && cls(rowOf(cls(openFold(folds(d5)[0]), 'monr-fold-body')[0], 'Stage progression'), 'monr-cut')[0].textContent === 'Incomplete data: reload.', 'and on the rows it feeds (stage changes: Stage progression), in every block');
+  DATA.mon_moves = { status: 'ok', data: [] }; DATA.mon_people = { status: 'ok', data: [], truncated: true };
+  d5 = draw();
+  ok(['PG', 'Productivity', 'Stage progression', 'W/L', 'Street capacity'].every((k) => cls(rowOf(kids(d5)[1], k), 'monr-cut').length === 1), 'the sellers came back short: every row says so');
+  DATA.mon_people = { status: 'ok', data: [] };
+  ok(same(note(), []) && cls(draw().el, 'monr-cut').length === 0, 'all whole again: nothing said');
+
+  // ---- 14. the weeks end where the queries ended ----
+  const mondayRows = () => W({ created: [{ at: '2026-11-29T21:00:00.000+0000', arr: 1, userId: S0 }, { at: '2026-12-01T09:00:00.000+0000', arr: 1, userId: S0 }] });
+  NOW = Date.parse('2026-12-07T09:00:00Z'); // Monday 7 Dec; the page was opened on Sunday 6 Dec (mon_until = 30 Nov)
+  PARAMS = { ...PARAMS, mon_since: '2026-08-24', mon_until: '2026-11-30', mon_qfrom: '2026-10-01', mon_qto: '2026-12-31' };
+  e = row(mondayRows(), 'EMEA');
+  ok(e.to === '23 Nov' && e.until === '2026-11-30' && e.created[12] === 1 && e.createdChg === 1, 'worked out again on the Monday: still the weeks it has data for, the latest 23–29 Nov (not an empty new week)', [e.to, e.created.slice(11)]);
+  ok(same(note(), ['stale']), 'and the tab says a new week has begun: "Reload for this week."', note());
+  PARAMS = { ...PARAMS, mon_until: '2026-12-07' };
+  e = row(mondayRows(), 'EMEA');
+  ok(e.to === '30 Nov' && e.created[12] === 1 && e.created[11] === 1 && same(note(), []), 'reloaded (sent with the new Monday): the new week, and nothing said', [e.to, e.created.slice(11)]);
+  NOW = Date.parse('2026-12-06T22:30:00Z'); PARAMS = { ...PARAMS, mon_until: '2026-11-30' };
+  ok(same(note(), []), 'on Sunday 23:30 in Stockholm the week has not turned yet');
+  delete PARAMS.mon_until; delete PARAMS.mon_qfrom; NOW = Date.parse('2026-12-02T10:00:00Z');
+
+  // ---- 15. made-up rows for what a wrong line would get wrong ----
+  PARAMS = { ...PARAMS, mon_until: '2026-11-30', mon_qfrom: '2026-10-01' };
+  const one = (o) => W(o);
+  // the quarter's first day, a close today, a close tomorrow; open at stage 6
+  rows = one({ closed: [{ day: '2026-10-01', won: true, n: 1, arr: 10, userId: S0, role: 'AE-EMEA-NORDICS' }, { day: '2026-12-02', won: true, n: 2, arr: 20, userId: S0, role: 'AE-EMEA-NORDICS' }, { day: '2026-12-03', won: true, n: 4, arr: 40, userId: S0, role: 'AE-EMEA-NORDICS' }, { day: '2026-09-30', won: true, n: 8, arr: 80, userId: S0, role: 'AE-EMEA-NORDICS' }],
+    open: [{ userId: S0, stage: '6 - Opt-out', n: 1, arr: 7 }] });
+  ok(row(rows, R1).wonQ === 3 && row(rows, R1).wonQArr === 30, 'quarter to date: its first day counts, today counts, tomorrow and the day before the quarter do not', [row(rows, R1).wonQ, row(rows, R1).wonQArr]);
+  ok(row(rows, R1).won[4] === 9 && row(rows, R1).won.reduce((a, b) => a + b) === 9, 'in the weeks: the 30 Sep and 1 Oct wins (one week, from 28 Sep), nothing of this week or later', row(rows, R1).won);
+  ok(row(rows, R1).open[6] === 7 && row(rows, R1).openN[6] === 1 && row(rows, R1).openArr === 7, 'open at stage 6 counts');
+  // meetings: a seller-day within one week is not split; someone who left counts nowhere
+  const S3a = inRegion(2);
+  rows = one({ meet: [{ userId: S0, day: '2026-11-24', meetings: 3, firstAt: '2026-11-24T08:00:00.000+0000', lastAt: '2026-11-24T10:00:00.000+0000' }, { userId: S3a, day: '2026-11-25', meetings: 2, firstAt: '2026-11-25T08:00:00.000+0000', lastAt: '2026-11-25T09:00:00.000+0000' }, { userId: GONE, day: '2026-11-25', meetings: 5, firstAt: '2026-11-25T08:00:00.000+0000', lastAt: '2026-11-25T09:00:00.000+0000' }] });
+  const r3m = row(rows, 'R|' + TABLE[2].region), act3 = PEOPLE.filter((p) => p.active && TABLE[2].managers.includes(p.manager)).length;
+  ok(row(rows, R1).split === 0 && r3m.split === 0 && row(rows, 'EMEA').split === 0, 'a seller-day inside one week is not counted as split');
+  ok(r3m.sellers === act3 && PEOPLE.some((p) => p.userId === GONE && TABLE[2].managers.includes(p.manager)) && r3m.meetings[12] === 2 && Math.abs(r3m.meetPerSeller[12] - 2 / act3) < 1e-9, 'someone who left is not an active seller, in the count or the divisor, and their meetings are not counted', [r3m.sellers, act3, r3m.meetPerSeller[12]]);
+  // a region with no seller: meetings per seller is a dash, not 0
+  const noMea = calcs.mon_sellers.fn(PEOPLE.filter((p) => !TABLE[5].managers.includes(p.manager)));
+  const rMea = calcs.mon_weeks.fn(noMea, [], [], [], [], []).find((r) => r.key === 'R|' + TABLE[5].region);
+  ok(rMea.sellers === 0 && rMea.meetPerSeller.every((v) => v === null) && rMea.meetPerSellerLast === null && rMea.wonPerSeller === null, 'a region with no active seller: meetings per seller and won ARR per seller are no figure, not 0', rMea.meetPerSeller.slice(11));
+  ok(OS.monr.MONR[1][1][0].fmt(rMea.meetPerSellerLast) === '—', '... drawn as a dash');
+  // no ARR on a row: 0, never NaN
+  rows = one({ created: [{ at: '2026-11-24T09:00:00.000+0000', arr: null, userId: S0 }, { at: '2026-11-24T09:00:00.000+0000', userId: S0 }, { at: '2026-11-24T09:00:00.000+0000', arr: 5, userId: S0 }], closed: [{ day: '2026-11-25', won: true, n: 1, arr: null, userId: S0, role: 'AE-EMEA-NORDICS' }], open: [{ userId: S0, stage: '1 - x', n: 1, arr: null }] });
+  ok(row(rows, R1).createdArr[12] === 5 && row(rows, R1).created[12] === 3 && row(rows, R1).wonArr[12] === 0 && row(rows, R1).openArr === 0 && !JSON.stringify(rows).includes('NaN') && rows.every((r) => r.createdArr.every(Number.isFinite)), 'a row with no ARR adds 0: no NaN anywhere');
+  // stage moves of an owner the region table does not know: Other, not dropped
+  rows = one({ moves: [{ at: '2026-11-25T10:00:00.000+0000', oldValue: '1 - a', newValue: '2 - b', userId: ID(777) }, { at: '2026-11-25T10:00:00.000+0000', oldValue: '3 - a', newValue: '2 - b', userId: ID(778) }], created: [{ at: '2026-11-24T09:00:00.000+0000', arr: 1, userId: ID(779) }] });
+  ok(row(rows, 'Other').fwd[12] === 1 && row(rows, 'Other').back[12] === 1 && row(rows, 'Other').created[12] === 1 && row(rows, 'EMEA').fwd[12] === 0, 'a stage move or created opp of an owner not in the sellers\' list counts in Other, not dropped and not in All EMEA');
+  // the manager-to-region map ignores sellers in Other: a moved deal of a manager with a seller in Other and one in a region
+  const SHARED = 'A Manager In Two Places';
+  const mixed = calcs.mon_sellers.fn([{ userId: ID(801), active: true, role: 'AE-EMEA-CEE', manager: SHARED, director: DIR_NONE }, { userId: ID(802), active: true, role: 'AE-EMEA-CEE', manager: SHARED, director: TABLE[0].head }].concat(PEOPLE));
+  const mrows = calcs.mon_weeks.fn(mixed, [], [], [], [{ day: '2026-11-25', won: true, n: 1, arr: 9, userId: ID(900), role: 'DIR-SALES-EMEA', closedRole: 'AE-EMEA-CEE', closedManager: SHARED }], []);
+  ok(mrows.find((r) => r.key === R1).won[12] === 1 && mrows.find((r) => r.key === 'Other').won[12] === 0, 'a moved deal goes to its manager\'s region, learnt from sellers in a region only (not from one in Other)');
+  // street capacity: today in Stockholm, 180 days counted whole, the earliest HiBob start, active sellers only
+  NOW = Date.parse('2026-12-02T23:30:00Z'); // already 3 Dec in Stockholm
+  const S4 = PEOPLE[2].userId, S5 = PEOPLE[3].userId;
+  const started = (pc) => calcs.mon_street.fn(sellers, [], pc).find((r) => r.key === R1).started;
+  ok(started([{ sfUserId: S0, startDate: '2026-12-03' }]) === 1, 'started: someone who starts today in Stockholm counts (it is still yesterday in UTC)');
+  ok(started([{ sfUserId: S1, startDate: '2026-06-06' }]) === 1 && started([{ sfUserId: S5, startDate: '2026-06-05' }]) === 0, 'exactly 180 days ago counts, 181 does not');
+  ok(started([{ sfUserId: S4, startDate: '2026-11-01' }, { sfUserId: S4, startDate: '2019-01-01' }]) === 0 && started([{ sfUserId: S4, startDate: '2019-01-01' }, { sfUserId: S4, startDate: '2026-11-01' }]) === 0, 'two HiBob start dates for one seller: the earliest is theirs, whichever comes first');
+  const s3 = calcs.mon_street.fn(sellers, [], [{ sfUserId: GONE, startDate: '2026-11-01' }]).find((r) => r.key === 'R|' + TABLE[2].region);
+  ok(s3.started === 0 && s3.sellers === act3, 'someone who left counts neither as a seller nor as started');
+  NOW = Date.parse('2026-12-02T10:00:00Z'); delete PARAMS.mon_until; delete PARAMS.mon_qfrom;
+
+  // ---- 16. a load that never answers does not sit on "Loading" for ever ----
+  DATA.mon_weeks = { status: 'loading', data: null };
+  ok(same(note(), ['loading']), 'loading');
+  NOW += 179000; ok(same(note(), ['loading']), 'still "Loading" at just under three minutes');
+  NOW += 2000; ok(same(note(), ['slow']), 'after three minutes: "Still loading after 3 minutes. Reload to try again."');
+  DATA.mon_weeks = { status: 'ok', data: W({}).map((r) => ({ ...r, sellers: 1 })) }; ok(same(note(), []), 'and gone when the weeks arrive');
+  DATA.mon_weeks = { status: 'loading', data: null }; ok(same(note(), ['loading']), 'a new load starts the three minutes again');
+  NOW = Date.parse('2026-12-02T10:00:00Z');
+  ok(/const MON_WAIT = 90000;/.test(core) && OS.monr.SLOW === 180000, 'the loader gives a further call 90 seconds; the tab says "still loading" after three minutes');
+
   console.log(`\n${passes} passed, ${fails} failed`);
+  finished = true;
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL crashed', e && e.stack); process.exit(1); });

@@ -496,9 +496,12 @@ ds("cv_days", "Days in each stage of recent wins",
 # zone is Los Angeles, so the page sends explicit bounds (dash params, set in os-core.js in Stockholm time) and puts
 # each row in its Stockholm week itself. mon_since = 14 weeks and a day before today, mon_until = this week's Monday
 # (the current week is not drawn), mon_qfrom / mon_qto = this calendar quarter. Rows are per owner Id (the region
-# table maps people, not names), with no opportunity or account name and no record Id.
+# table maps people, not names). No opportunity or account name is asked for and no record Id is selected; but the
+# raw answer of mon_moves (rows, not an aggregate) carries each change's and its opportunity's address, with their
+# Ids, in Salesforce's attributes, which the loader drops on arrival (os-core.js, monRows).
 # Three of them return more than 2,000 rows over 14 weeks; their loader asks again from the last row's date
-# (monPaged in os-core.js), so each call stays under Salesforce's 2,000 and each row is read once.
+# (monPaged in os-core.js), so each call stays under Salesforce's 2,000 and each row is read once. A further call that
+# fails or gives no answer in 90 seconds fails the load; a load that stops short is marked truncated and the tab says so.
 SELL_ROLES = ("'AE-EMEA-FR','AE-EMEA-DACH','AE-EMEA-SOUTH','AE-EMEA-CEE','AE-EMEA-BENELUX','AE-EMEA-MEA',"
               "'AE-EMEA-IBERIA-LATAM','AE-EMEA-NORDICS','SMB-EMEA'")
 SELLER = f"Owner.UserRole.Name IN ({SELL_ROLES})"
@@ -521,7 +524,7 @@ mon("mon_meet", "External meetings, 14 weeks",
     FROM Event WHERE StartDateTime >= {{{{mon_since}}}}T00:00:00Z AND StartDateTime < {{{{mon_until}}}}T00:00:00Z AND {EXT} AND {SELLER}
     GROUP BY OwnerId, ActivityDate ORDER BY ActivityDate LIMIT 2000""", "mon_since", "mon_until")
 mon("mon_moves", "Stage changes, 14 weeks",
-    "Stage changes on sellers' New Business opportunities from 14 weeks and a day ago to this Monday, one row per change: when, the stage before and after, and the owner's Id. No opportunity Id or name.",
+    "Stage changes on sellers' New Business opportunities from 14 weeks and a day ago to this Monday, one row per change: when, the stage before and after, and the owner's Id. No opportunity name is asked for and no Id is selected; Salesforce's answer still carries each change's and its opportunity's record address (with their Ids) in its attributes, which the page drops as it reads the answer.",
     f"""SELECT CreatedDate, OldValue, NewValue, Opportunity.OwnerId FROM OpportunityFieldHistory WHERE Field = 'StageName'
     AND CreatedDate >= {{{{mon_since}}}}T00:00:00Z AND CreatedDate < {{{{mon_until}}}}T00:00:00Z AND Opportunity.RecordType.Name = 'New Business'
     AND Opportunity.{SELLER} ORDER BY CreatedDate LIMIT 2000""", "mon_since", "mon_until")

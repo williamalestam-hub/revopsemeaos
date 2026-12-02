@@ -99,9 +99,15 @@ reply each for Hiring, Ramp, Productivity, PG, Stage progression, Call quality a
 first-line manager. A copy is kept in `hub/weekly` in this dashboard's database. Call quality is coverage only (logged
 calls, Outreach Kaia recordings) until Gong is connected.
 
-**Monday** (the tab after For Leo) is the Monday meeting with Leo, region by region. All EMEA first, then one block per
-region, every block with the same rows; a click on a region's "First-line managers" opens the same rows for each of
-its first-line managers (drawn when opened, kept open through a redraw). Each row is small weekly charts of the last
+**Monday** (the tab after For Leo) is the Monday meeting with Leo, region by region. All EMEA first, as a block with
+every row. Under it the **overview**: one row per region and a last row for Other (marked "outside EMEA"), with the
+latest week and its change on the week before for Opps created, ARR created, Meetings per seller, Moves forward,
+Moves back, Won ARR and Lost ARR, each over a tiny 13-week chart, and the win rate quarter to date (won of closed); on
+a phone it scrolls sideways in its own box with the region column staying in view, and a region's name opens its
+block. Then one block per region, folded (closed until opened, and kept open through a redraw), every block with the
+same rows as All EMEA; a click on a region's "First-line managers" opens the same rows for each of its first-line
+managers. All EMEA and the overview fill about one laptop screen (at 1040 × 900: 831 px from the top of the
+All EMEA block to the end of the overview). Each row is small weekly charts of the last
 13 full weeks, Monday to Sunday in Stockholm time, oldest first: 13 bars of one width, the latest in the accent and
 the rest muted, on a thin baseline, with the latest week's value and its change on the week before beside it (green
 up and red down; for stage moves back, lost and lost ARR, up is red). Every chart says its weekly numbers in its
@@ -142,11 +148,22 @@ Monday (the week under way is not drawn), `mon_qfrom`/`mon_qto` this calendar qu
 rule. The calcs (`mon_weeks`, `mon_street`) put every row in its Stockholm week themselves, by creation or change time,
 by the date closed, and for meetings by the start time of the seller-day's last meeting (`Event.ActivityDate`, which the
 query groups by, is dated in the time zone of whoever saved the event, so a day can hold a Sunday evening and a Monday
-morning: such a day counts in the week of its last meeting). Rows are per owner Id; no opportunity or account name and
-no record Id is read. Three queries hold more than 2,000 rows over 14 weeks (on 2 Dec 2026: about 3,000 created,
-2,800 seller-days of meetings and 10,200 stage changes, the last in six calls): their loader (`monPaged`) asks again
-from the last row's date, puts aside the rows of that date from the earlier call so each is read once, stops at 12
-calls and marks a load that stops short as cut. Those further calls are made on each reader's own connector.
+morning: such a day counts in the week of its last meeting). The 13 weeks end where the queries ended (the Monday in
+`mon_until`), not where the clock is: a tab opened on a Sunday and worked out again on the Monday keeps the weeks it
+has data for, and says "A new week has begun since this loaded. Reload for this week." (the cockpit's first tick of a
+new day draws that sentence too). Rows are per owner Id. No opportunity or account name is asked for and no record Id
+is selected; the raw answer for stage changes (`mon_moves`, rows rather than an aggregate) still carries each
+change's and its opportunity's record address, with their Ids, in Salesforce's `attributes`, and the loader drops it
+as it reads the answer, so the page never keeps or shows it. Three queries hold more than 2,000 rows over 14 weeks (on
+2 Dec 2026: about 3,000 created, 2,800 seller-days of meetings and 10,200 stage changes, the last in six calls): their
+loader (`monPaged`) asks again from the last row's date and puts aside the rows of that date from the earlier call, so
+each is read once. Those further calls are made on each reader's own connector. A further call that fails, or gives
+no answer within 90 seconds, fails the whole load, and the tab says it couldn't load (it used to keep the oldest
+weeks and draw the latest as quiet). A load that stops short (12 calls, one date that alone fills a call, or a
+one-call source whose answer fills its LIMIT) is kept but marked truncated: the tab then says "Incomplete data:
+reload." on top, over the overview and on every row that source feeds. While nothing has answered after three
+minutes, "Loading" becomes "Still loading after 3 minutes. Reload to try again." (the page has no other timeout to
+follow; the dashboard type gives each query about two minutes).
 
 The weekly review the Monday task writes (`hub/weekly`, below) stands folded at the bottom, under **Show the written
 review**: when it was written ("Written Mon 30 Nov, 07:46"; amber, with "not this week's", when that is not the Monday

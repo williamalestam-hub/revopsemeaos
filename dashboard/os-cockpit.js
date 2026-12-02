@@ -356,7 +356,7 @@
   // today, the date over the greeting, is drawn again once, at the first tick of a new day: on a page left open
   // over midnight it would go on saying yesterday's. Once a day, so nothing he has open is disturbed twice a minute.)
   const dayOf = () => { const x = new Date(); return x.getFullYear() + '-' + x.getMonth() + '-' + x.getDate(); };
-  const DAILY = ['hub-count', 'hub-top', 'sense', 'hero-date', 'dec-done', 'dec-at', 'leo-list', 'leo-at', 'mon-at'];
+  const DAILY = ['hub-count', 'hub-top', 'sense', 'hero-date', 'dec-done', 'dec-at', 'leo-list', 'leo-at', 'mon-at', 'monr-note'];
   S.day = dayOf();
   S.timer = setInterval(() => {
     rerun();

@@ -61,7 +61,6 @@ const sfRows = ({ answer, args }, capped = true) => {
   'users_all', 'mv_outcomes', 'mv_created', 'mv_close', 'age_stuck', 'cycle_team', 'coverage_base', 'bk_stale', 'bk_em_cover', 'lv_opps', 'lv_leads',
   'ld_ready', 'ld_handoffs', 'ld_inflow', 'ld_open', 'act_mail', 'act_mail_prev', 'act_meet', 'act_meet_prev',
   'cv_open', 'cv_closed', 'cv_window', 'cv_lost_month', 'cv_source', 'cv_days',
-  'mon_people', 'mon_closed', 'mon_open', 'mon_firstwin',
 ].forEach((id) => dash.loader(id, { description: 'Salesforce records as rows (the attributes key dropped); marked cut when the answer fills the query\'s LIMIT', fn: (x) => sfRows(x) }));
 // the largest deals and renewals: the LIMIT is the point of the query, not a cut
 ['top_deals', 'top_renewals'].forEach((id) => dash.loader(id, { description: 'Salesforce records as rows (the attributes key dropped); the 300 largest by design', fn: (x) => sfRows(x, false) }));
@@ -192,40 +191,52 @@ dash.loader('sf_me', {
 // The Monday tab's three long sources (mon_created, mon_meet, mon_moves) hold more than Salesforce's 2,000 rows a call
 // over 14 weeks. Each query is ordered by a date; when a call comes back full, the rows that share its last date are
 // put aside and the same query is asked again from that date on (the condition goes in after WHERE), so a date split
-// across two calls is read whole, once. Up to 12 calls; a load that stops short, or a date that alone fills a call,
-// is marked cut. Rows lose their attributes; a stage change's owner is taken out of its opportunity.
+// across two calls is read whole, once. A further call that fails, or gives no answer within 90 seconds, fails the
+// whole load (the tab then says it couldn't load: the oldest weeks alone would read as a quiet latest week). A load
+// that stops short (12 calls, or one date that alone fills a call) is kept but marked truncated, and the tab says
+// "Incomplete data: reload" on it. Rows lose their attributes (where Salesforce puts each record's address, with its
+// Id); a stage change's owner is taken out of its opportunity, and nothing else of the opportunity is kept.
+const MON_WAIT = 90000;
+const monRows = (a) => {
+  if (Array.isArray(a) && a.length && a[0] && a[0].type === 'text') a = a.map((c) => c.text).join('');
+  if (typeof a === 'string') { try { a = JSON.parse(a); } catch (e) { throw new Error(a.slice(0, 400)); } }
+  if (!a || !Array.isArray(a.records)) {
+    const first = Array.isArray(a) ? a[0] : a;
+    throw new Error(String((first && (first.message || first.error || first.errorCode)) || 'Salesforce answer had no records list'));
+  }
+  return a.records.map((r) => {
+    const o = {};
+    for (const k of Object.keys(r)) if (k !== 'attributes') o[k] = r[k];
+    if (r.Opportunity && typeof r.Opportunity === 'object') { o.userId = r.Opportunity.OwnerId || null; delete o.Opportunity; }
+    return o;
+  });
+};
 const monPaged = (field, key, day) => async ({ answer, call, args }) => {
   const MAX = 12, q0 = String((args && args.q) || '');
   const lim = limitOf(args) || 2000;
-  const parse = (a) => {
-    if (Array.isArray(a) && a.length && a[0] && a[0].type === 'text') a = a.map((c) => c.text).join('');
-    if (typeof a === 'string') { try { a = JSON.parse(a); } catch (e) { throw new Error(a.slice(0, 400)); } }
-    if (!a || !Array.isArray(a.records)) {
-      const first = Array.isArray(a) ? a[0] : a;
-      throw new Error(String((first && (first.message || first.error || first.errorCode)) || 'Salesforce answer had no records list'));
-    }
-    return a.records.map((r) => {
-      const o = {};
-      for (const k of Object.keys(r)) if (k !== 'attributes') o[k] = r[k];
-      if (r.Opportunity && typeof r.Opportunity === 'object') { o.userId = r.Opportunity.OwnerId || null; delete o.Opportunity; }
-      return o;
-    });
-  };
   // a key as SOQL reads it: a date as it is, a time to the second in UTC ('2026-11-30T06:52:19.000+0000' -> ...19Z)
   const lit = (v) => (day ? String(v).slice(0, 10) : String(v).slice(0, 19) + 'Z');
   const ok = (v) => (day ? /^\d{4}-\d{2}-\d{2}$/ : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/).test(String(v || '').slice(0, day ? 10 : 19));
-  let rows = [], page = parse(answer), cut = false;
+  const ask = (q) => new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('Salesforce gave no answer within ' + MON_WAIT / 1000 + ' seconds')), MON_WAIT);
+    Promise.resolve().then(() => call('soqlQuery', { q })).then((x) => { clearTimeout(t); res(x); }, (e) => { clearTimeout(t); rej(e); });
+  });
+  let rows = [], page = monRows(answer), cut = false;
   for (let n = 1; ; n++) {
     if (page.length < lim) { rows = rows.concat(page); break; }
     const last = page[page.length - 1][key];
     const keep = page.filter((r) => r[key] !== last);
     if (!ok(last) || !keep.length || n >= MAX) { rows = rows.concat(page); cut = true; break; }
     rows = rows.concat(keep);
-    try { page = parse(await call('soqlQuery', { q: q0.replace(/\bWHERE\b/, 'WHERE ' + field + ' >= ' + lit(last) + ' AND') })); } catch (e) { cut = true; break; }
+    try { page = monRows(await ask(q0.replace(/\bWHERE\b/, 'WHERE ' + field + ' >= ' + lit(last) + ' AND'))); } catch (e) {
+      throw new Error('Salesforce stopped answering part way (call ' + (n + 1) + '): ' + String((e && e.message) || e).slice(0, 300) + '. Reload to try again.');
+    }
   }
   const out = rows.map((r) => (r.CreatedDate !== undefined && key === 'CreatedDate' ? { at: r.CreatedDate, oldValue: r.OldValue == null ? null : String(r.OldValue), newValue: r.NewValue == null ? null : String(r.NewValue), userId: r.userId || null } : r));
-  return { columns: out.length ? Object.keys(out[0]) : [], rows: out, cut };
+  return { columns: out.length ? Object.keys(out[0]) : [], rows: out, truncated: cut, cut };
 };
+// the Monday tab's one-call sources: rows as everywhere, and an answer that fills the query's LIMIT marked truncated
+['mon_people', 'mon_closed', 'mon_open', 'mon_firstwin'].forEach((id) => dash.loader(id, { description: 'Salesforce records as rows (the attributes key dropped); marked truncated when the answer fills the query\'s LIMIT', fn: (x) => { const r = sfRows(x); return { ...r, truncated: r.cut }; } }));
 // The bounds those queries are sent with, from the day it is in Stockholm (the queries hold no Salesforce date word,
 // which would follow the connector user's Los Angeles time zone): mon_since 14 weeks and a day before today, wide
 // enough for the 13 full weeks in any time zone; mon_until this week's Monday (the week under way is not drawn);
