@@ -99,18 +99,66 @@ reply each for Hiring, Ramp, Productivity, PG, Stage progression, Call quality a
 first-line manager. A copy is kept in `hub/weekly` in this dashboard's database. Call quality is coverage only (logged
 calls, Outreach Kaia recordings) until Gong is connected.
 
-**Monday** (the tab after For Leo) shows that copy for the Monday meeting with Leo, in the meeting's order: PG,
-Productivity, Street capacity (the Hiring and Ramp replies under one heading), Stage progression and W/L. Call quality
-is left out. On top stands when the review was written ("Written Mon 30 Nov, 07:46"; amber, with "not this week's",
-when that is not the Monday of this week) and the parent message. Each section opens with its "What moved" sentence
-and ends with its "Watch" line, marked. Tables are real tables with figures to the right, each in a box of its own that
-scrolls sideways, so a wide one never makes the page scroll on a phone; a table of more than twelve rows (Ramp) is
-folded until you open it. The review's markdown is read by a small renderer of the page's own (`OS.weekly` in
-`os-core.js`, drawn in `os-draw.js`): bold, tables, paragraphs and line breaks, every word through `textContent`;
-anything else it holds is shown as the text it is. The tab reads only: one subscription to `hub/weekly` for the page,
-which the cockpit's Review chip now shares (`OS.weekly.raw()`); it writes nothing and sends nothing. Before the first
-review it says "No review written yet." The tab took the fourth place in the row, so the keys 4 to 9 and 0 each open
-the screen one to the left of before (Home is 5). `tools/harness/test43.js` covers the tab.
+**Monday** (the tab after For Leo) is the Monday meeting with Leo, region by region. All EMEA first, then one block per
+region, every block with the same rows; a click on a region's "First-line managers" opens the same rows for each of
+its first-line managers (drawn when opened, kept open through a redraw). Each row is small weekly charts of the last
+13 full weeks, Monday to Sunday in Stockholm time, oldest first: 13 bars of one width, the latest in the accent and
+the rest muted, on a thin baseline, with the latest week's value and its change on the week before beside it (green
+up and red down; for stage moves back, lost and lost ARR, up is red). Every chart says its weekly numbers in its
+`aria-label`, and each bar in a title. New Business only, sellers only (roles `AE-EMEA-*` and `SMB-EMEA`).
+- *PG*: opportunities created per week, count and incremental ARR.
+- *Productivity*: external meetings per active seller per week (counted as on 1:1s › Activity: one per start time per
+  person; meetings of today's active sellers over today's active sellers), and won ARR per active seller this quarter
+  to date.
+- *Stage progression*: stage moves forward and back per week (each change between two numbered stages in
+  `OpportunityFieldHistory`, by stage number as on Pipeline › This week; to and from Closed are W/L's), and open New
+  Business closing this calendar quarter by stage as one stacked bar, owner today.
+- *W/L*: won and lost per week by the date actually closed, count and ARR (admin merges left out of lost), and win
+  rate quarter to date by count and by ARR. Closed deals count for the team that closed them, as everywhere: the role
+  at close (`Closed_Owner_Role__c`) when it is an EMEA sales role, else the role today; a deal since moved to someone
+  in another role counts for its manager at close (`Closed_Owner_Manager__c`) and that manager's region (the region of
+  the sellers who report to them today; Other when nobody does), otherwise for its owner's region today.
+- *Street capacity*: active sellers now (Salesforce users), how many started in the last 180 days and how many of
+  those have their first New Business win. Start dates come from HiBob, matched to the Salesforce user as on Hiring
+  (`people_core`): Salesforce's own `Legora_Start_Date__c` is filled for 9 of 73 active sellers (2 Dec 2026), too few to
+  use. A seller with no HiBob start date is counted apart ("No start date in HiBob"), and without HiBob the row says
+  so. No chart: there is no history yet.
+
+*Regions* follow the seller's manager chain, never the role or the accounts' country, so every seller and every deal
+is in one region and the regions add up to All EMEA. The table is `REGIONS` at the top of `os-calcs-mon.js`
+(`mon_sellers`): a seller is in the region whose list holds their manager; a manager it does not list falls back on
+their own manager when that is a region's head; anyone else is **Other**, counted in no region and not in All EMEA,
+whose total stands once, small, under the blocks. Today (2 Dec 2026): EMEA North (Karl Stein: managers Fredrik
+Sundberg, Jacob Johnsson, Ludwig Olofsson and Karl Stein himself), Public sector (Marcus Rajkowski, whatever his
+sellers' roles), France & South (Guillaume Pera: Jeremy Le Yannou, Attilio Abeille and Guillaume Pera), DACH (Björn
+Franke), Iberia & LatAm (Javier Anguiano, his two `AE-EMEA-SOUTH` sellers included), MEA (Faisal Hassan) and SMB
+(Kamil Mrani). To move a team, change that table and this paragraph.
+
+*Dates.* The connector user's Salesforce time zone is Los Angeles, so the seven queries (`mon_people`, `mon_created`,
+`mon_meet`, `mon_moves`, `mon_closed`, `mon_open`, `mon_firstwin`) hold no Salesforce date word and no date function.
+The page sends explicit bounds as filters (`OS_MON_DATES` in `os-core.js`, set when the page opens; `build_store.py`
+stores the same rule as defaults): `mon_since` 14 weeks and a day before today in Stockholm, `mon_until` this week's
+Monday (the week under way is not drawn), `mon_qfrom`/`mon_qto` this calendar quarter; each with a date pattern as its
+rule. The calcs (`mon_weeks`, `mon_street`) put every row in its Stockholm week themselves, by creation or change time,
+by the date closed, and for meetings by the start time of the seller-day's last meeting (`Event.ActivityDate`, which the
+query groups by, is dated in the time zone of whoever saved the event, so a day can hold a Sunday evening and a Monday
+morning: such a day counts in the week of its last meeting). Rows are per owner Id; no opportunity or account name and
+no record Id is read. Three queries hold more than 2,000 rows over 14 weeks (on 2 Dec 2026: about 3,000 created,
+2,800 seller-days of meetings and 10,200 stage changes, the last in six calls): their loader (`monPaged`) asks again
+from the last row's date, puts aside the rows of that date from the earlier call so each is read once, stops at 12
+calls and marks a load that stops short as cut. Those further calls are made on each reader's own connector.
+
+The weekly review the Monday task writes (`hub/weekly`, below) stands folded at the bottom, under **Show the written
+review**: when it was written ("Written Mon 30 Nov, 07:46"; amber, with "not this week's", when that is not the Monday
+of this week), the parent message, then PG, Productivity, Street capacity (the Hiring and Ramp replies under one
+heading), Stage progression and W/L, as before; Call quality is left out. Each section opens with its "What moved"
+sentence and ends with its "Watch" line, marked. Tables are real tables with figures to the right, each in a box of
+its own that scrolls sideways; a table of more than twelve rows (Ramp) is folded until you open it. The review's
+markdown is read by a small renderer of the page's own (`OS.weekly` in `os-core.js`, drawn in `os-draw.js`): bold,
+tables, paragraphs and line breaks, every word through `textContent`. The tab reads only: one subscription to
+`hub/weekly` for the page, which the cockpit's Review chip shares (`OS.weekly.raw()`); it writes nothing and sends
+nothing. The tab took the fourth place in the row, so the keys 4 to 9 and 0 each open the screen one to the left of
+before (Home is 5). `tools/harness/test44.js` covers the regions, `test43.js` the written review.
 
 **Chat**, beside **Open the Hub** at the top of the Hub pane on Today, opens the Hub's chat panel, where Claude answers in that page and reads
 Salesforce, Calendar, Granola, Slack and Gmail as you; anything it writes for others becomes a draft in the Hub's Needs you.
@@ -654,6 +702,7 @@ dashboard/
   os-calcs-leads.js   # the Leads calcs, its own file to stay under the 256 KB per-file limit
   os-calcs-act.js     # the selling activity calcs, likewise
   os-calcs-conv.js    # the conversion calcs (cohorts, leaks, win rate, reasons, sources, time in stage), likewise
+  os-calcs-mon.js     # the Monday tab by region: the region table, the 13 Stockholm weeks, street capacity
   os-draw.js          # charts, stats, tables, lists, badges, person panel
   build_store.py      # writes store/ JSON docs for the artifact's store
 ```

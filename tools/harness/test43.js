@@ -5,6 +5,8 @@
 // the rest as paragraphs. The markdown is taken apart by OS.weekly (os-core.js) and built with textContent
 // (os-draw.js): bold, tables, paragraphs and line breaks only, anything else shown as the text it is.
 // One subscription to hub/weekly for the page: the cockpit's Review chip reads the same document from OS.weekly.
+// Since the tab went region by region (test44.js), the written review stands folded at the bottom of the tab under
+// one closed "Show the written review"; its three drawings are the same.
 // The document here is made up: no real name, no real figure.
 const { Node } = require('./fakedom.js');
 const fs = require('fs'), path = require('path');
@@ -79,8 +81,12 @@ const withText = (name, text) => ({ ...DOC, sections: [{ name, text }] });
   ok(navs.indexOf('monday') === navs.indexOf('leo') + 1 && /<span>Monday<\/span>/.test(html.slice(html.indexOf('id="nav-monday"'), html.indexOf('id="nav-home"'))), 'the tab row: Monday stands right after For Leo', navs);
   const sec = (html.match(/<section class="scr" id="monday" data-page="monday" hidden>[\s\S]*?<\/section>/) || [''])[0];
   ok(sec.length > 0 && html.indexOf('id="leo" data-page="leo"') < html.indexOf(sec) && html.indexOf(sec) < html.indexOf('id="home" data-page="home"'), 'the Monday section is stored hidden, between For Leo and Home');
-  const stored = [...sec.matchAll(/<(\w+) class="([^"]*)" data-draw="(mon-[a-z]+)">([^<]*)<\/\1>/g)].map((m) => [m[3], m[4]]);
-  ok(same(stored, [['mon-at', ''], ['mon-body', ''], ['mon-note', '']]) && (sec.match(/data-draw=/g) || []).length === 3, 'its three drawings (mon-at, mon-body, mon-note) are stored empty, and it has no other', stored);
+  const stored = [...sec.matchAll(/<(\w+) class="([^"]*)" data-draw="(mon-(?:at|body|note))">([^<]*)<\/\1>/g)].map((m) => [m[3], m[4]]);
+  const written = (sec.match(/<details class="mon-written">\s*<summary>Show the written review<\/summary>([\s\S]*?)<\/details>/) || ['', ''])[1];
+  ok(same(stored, [['mon-at', ''], ['mon-body', ''], ['mon-note', '']]) && (written.match(/data-draw=/g) || []).length === 3 && /data-draw="mon-at"[\s\S]*data-draw="mon-body"[\s\S]*data-draw="mon-note"/.test(written),
+    'the written review\'s three drawings (mon-at, mon-body, mon-note) are stored empty, all three under one closed "Show the written review"', stored);
+  ok(sec.indexOf('data-draw="mon-regions"') > 0 && sec.indexOf('data-draw="mon-regions"') < sec.indexOf('<details class="mon-written">') && sec.lastIndexOf('</details>') > sec.lastIndexOf('data-draw=') && !/<details class="mon-written" open/.test(sec) && (sec.match(/data-draw=/g) || []).length === 5,
+    'the regions stand on top and the written review at the bottom, folded; the section has five drawings in all (the regions, their note, and the review\'s three)');
   ok(!/<script|<style|\son[a-z]+=|style="/.test(sec), 'no inline script, style or handler in the section');
   const mine = NOTES.filter((p) => p.dataset.noteFor === 'mon');
   ok(same(mine.map((p) => p.dataset.note), ['loading', 'empty', 'nodb', 'error']) && mine.every((p) => p.textContent.length < 60), 'four short sentences, stored hidden: loading, not written yet, no database, can\'t be read', mine.map((p) => p.textContent));

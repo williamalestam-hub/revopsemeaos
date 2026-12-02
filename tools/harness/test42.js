@@ -463,7 +463,7 @@ const staticChecks = () => {
     ok(printed, 'build_store.py prints each document\'s size');
     const stored = (f) => JSON.parse(fs.readFileSync(path.join(out, 'files', f + '.json'), 'utf8'));
     const names = fs.readdirSync(path.join(out, 'files')).map((f) => f.replace(/\.json$/, '')).sort();
-    ok(same(names, ['index.html', 'os-calcs-act.js', 'os-calcs-conv.js', 'os-calcs-leads.js', 'os-calcs.js', 'os-cockpit-model.js', 'os-cockpit-scene.js', 'os-cockpit.css', 'os-cockpit.js', 'os-core.js', 'os-draw.js', 'os.css']), 'the store holds the twelve files of the page, the four cockpit files among them', names);
+    ok(same(names, ['index.html', 'os-calcs-act.js', 'os-calcs-conv.js', 'os-calcs-leads.js', 'os-calcs-mon.js', 'os-calcs.js', 'os-cockpit-model.js', 'os-cockpit-scene.js', 'os-cockpit.css', 'os-cockpit.js', 'os-core.js', 'os-draw.js', 'os.css']), 'the store holds the thirteen files of the page, the four cockpit files and the Monday calcs among them', names);
     ok(names.filter((f) => f !== 'index.html').every((f) => stored(f).text === fs.readFileSync(D + f, 'utf8')) && names.every((f) => stored(f).edit && stored(f).edit.via === 'claude'), 'every file but index.html is stored as it is in the repo');
     const idx = docs.find((d) => d.col === 'files' && d.f === 'index.html.json');
     ok(idx.size < LIMIT - 8192, 'the stored index.html is clearly under the limit: ' + idx.size + ' bytes, ' + (LIMIT - idx.size) + ' to spare', idx.size);

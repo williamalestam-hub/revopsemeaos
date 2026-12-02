@@ -529,6 +529,44 @@
   .mon-tbl th, .mon-tbl td { white-space: nowrap; overflow-wrap: normal; }
   .mon-tbl td.wrap, .mon-tbl th.wrap { white-space: normal; min-width: 14rem; }
   .mon-fold > summary { padding: 2px 0 6px; }
+  /* Monday by region: one block per region, one column; in a block a row's cells flow and wrap (one per line on a
+     phone). A chart is 13 equal bars, the latest in the accent and the others muted, on a thin baseline. Up is green
+     where up is good; for moves back and lost, up is red. The written review stands folded under them. */
+  .monr { display: flex; flex-direction: column; gap: var(--cds-pad-lg); min-width: 0; }
+  .monr:empty { display: none; }
+  .monr p, .monr h2, .monr h3 { margin: 0; }
+  .monr-blk { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: var(--cds-pad-md); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--softer, transparent); }
+  .monr-sub { padding: var(--cds-pad-sm) 0 0; border-width: 1px 0 0; border-radius: 0; background: none; }
+  .monr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--cds-gap-sm); min-width: 0; }
+  .monr-h { font-size: 1.1em; font-weight: var(--cds-font-weight-medium); }
+  .monr-sub .monr-h { font-size: 1em; }
+  .monr-row { display: flex; flex-wrap: wrap; gap: 6px var(--cds-gap-md); align-items: flex-start; min-width: 0; padding-top: 8px; border-top: 1px solid var(--color-border-line); }
+  .monr-k { flex: 0 0 8.5rem; font-weight: var(--cds-font-weight-medium); font-size: var(--cds-font-size-caption); text-transform: uppercase; letter-spacing: .04em; color: var(--color-fg-muted); }
+  .monr-cells { flex: 1 1 18rem; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr)); gap: 8px var(--cds-gap-md); }
+  .monr-note { flex-basis: 100%; }
+  .monr-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .monr-lbl { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .monr-fig { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px 8px; min-width: 0; }
+  .monr-val { font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; font-size: 1.05em; }
+  .monr-stat .monr-val { font-size: 1.25em; }
+  .monr-chg { font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; color: var(--color-fg-muted); white-space: nowrap; }
+  .monr-chg.good { color: var(--color-ok); }
+  .monr-chg.bad { color: var(--color-bad); }
+  .monr-arr { font-size: .8em; }
+  .monr-spark { width: 6.5rem; height: 2rem; flex: none; overflow: visible; }
+  .monr-spark rect { fill: color-mix(in srgb, var(--color-fg) 24%, transparent); }
+  .monr-spark rect.is-last { fill: var(--acc, var(--color-fg)); }
+  .monr-base { stroke: color-mix(in srgb, var(--color-fg) 35%, transparent); stroke-width: 1; }
+  .monr-stack { width: 100%; max-width: 13rem; height: .75rem; flex: 1 1 8rem; }
+  .monr-stack rect { fill: var(--acc, var(--color-fg)); }
+  .monr-stack .s0 { fill-opacity: .18; } .monr-stack .s1 { fill-opacity: .3; } .monr-stack .s2 { fill-opacity: .42; } .monr-stack .s3 { fill-opacity: .54; }
+  .monr-stack .s4 { fill-opacity: .68; } .monr-stack .s5 { fill-opacity: .82; } .monr-stack .s6 { fill-opacity: 1; }
+  .monr-flms > summary, .mon-written > summary { cursor: pointer; padding: 4px 0; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .monr-flm-body { display: flex; flex-direction: column; gap: var(--cds-pad-md); margin-top: 6px; }
+  .monr-other { padding: 0 var(--cds-pad-md); }
+  .mon-written { min-width: 0; padding-top: var(--cds-pad-md); border-top: 1px solid var(--color-border-line); }
+  .mon-written[open] > summary { margin-bottom: var(--cds-pad-md); }
+  .mon-written > .mon { margin-top: var(--cds-pad-sm); }
   .hub-acts .btn.on { border-color: var(--color-fg-muted); }
   /* two columns where each has twenty rem, else one; a column is never wider than the pane, so on a narrow phone the
      cards fit it whatever the font size (with a plain 20rem they stood out of the pane and the page scrolled sideways).

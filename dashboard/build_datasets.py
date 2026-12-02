@@ -490,6 +490,58 @@ ds("cv_days", "Days in each stage of recent wins",
    AND ({CV_NOT_SMB} OR Actual_Close_Date__c = LAST_N_DAYS:30)
    GROUP BY Id, Owner.UserRole.Name, Owner.Manager.Name, Closed_Owner_Role__c, Closed_Owner_Manager__c LIMIT 2000"""))
 
+# ---------- Monday by region ----------
+# The Monday tab's weekly rows, by region (os-calcs-mon.js holds the region table). Sellers only (AE-EMEA-* and
+# SMB-EMEA), New Business only. No Salesforce date word and no date function: the connector user's Salesforce time
+# zone is Los Angeles, so the page sends explicit bounds (dash params, set in os-core.js in Stockholm time) and puts
+# each row in its Stockholm week itself. mon_since = 14 weeks and a day before today, mon_until = this week's Monday
+# (the current week is not drawn), mon_qfrom / mon_qto = this calendar quarter. Rows are per owner Id (the region
+# table maps people, not names), with no opportunity or account name and no record Id.
+# Three of them return more than 2,000 rows over 14 weeks; their loader asks again from the last row's date
+# (monPaged in os-core.js), so each call stays under Salesforce's 2,000 and each row is read once.
+SELL_ROLES = ("'AE-EMEA-FR','AE-EMEA-DACH','AE-EMEA-SOUTH','AE-EMEA-CEE','AE-EMEA-BENELUX','AE-EMEA-MEA',"
+              "'AE-EMEA-IBERIA-LATAM','AE-EMEA-NORDICS','SMB-EMEA'")
+SELLER = f"Owner.UserRole.Name IN ({SELL_ROLES})"
+MON_DATE = {"type": "string", "pattern": "^20[0-9]{2}-[01][0-9]-[0-3][0-9]$"}
+def mon(id, title, description, q, *params):
+    D[id] = {"title": title, "description": description,
+             "source": {"kind": "query", **SF(q), **({"rules": {p: MON_DATE for p in params}} if params else {})}}
+mon("mon_people", "Sellers and their managers",
+    "Every Salesforce user in a seller role (AE-EMEA-* or SMB-EMEA), active or not, with their manager and their manager's manager: the region table on the Monday tab maps each one to a region.",
+    f"""SELECT Id userId, IsActive active, UserRole.Name role, Manager.Name manager, Manager.Manager.Name director FROM User
+    WHERE UserRole.Name IN ({SELL_ROLES}) GROUP BY Id, IsActive, UserRole.Name, Manager.Name, Manager.Manager.Name LIMIT 2000""")
+mon("mon_created", "New Business created, 14 weeks",
+    "New Business opportunities sellers created from 14 weeks and a day ago to this Monday, one row per opportunity without its Id or name: when it was created, its incremental ARR (USD) and its owner's Id.",
+    f"""SELECT MIN(CreatedDate) at, SUM(Finance_ARR_USD__c) arr, OwnerId userId FROM Opportunity
+    WHERE RecordType.Name = 'New Business' AND CreatedDate >= {{{{mon_since}}}}T00:00:00Z AND CreatedDate < {{{{mon_until}}}}T00:00:00Z AND {SELLER}
+    GROUP BY Id, OwnerId ORDER BY MIN(CreatedDate) LIMIT 2000""", "mon_since", "mon_until")
+mon("mon_meet", "External meetings, 14 weeks",
+    f"External meetings of sellers from 14 weeks and a day ago to this Monday, counted as on 1:1s › Activity (a contact, lead or account that is not Legora's own, not all-day, BookIt cancellations left out; one per start time per person): per owner and calendar day, with the first and last start time so the page can put each in its Stockholm week. Counts only.",
+    f"""SELECT OwnerId userId, ActivityDate day, COUNT_DISTINCT(StartDateTime) meetings, MIN(StartDateTime) firstAt, MAX(StartDateTime) lastAt
+    FROM Event WHERE StartDateTime >= {{{{mon_since}}}}T00:00:00Z AND StartDateTime < {{{{mon_until}}}}T00:00:00Z AND {EXT} AND {SELLER}
+    GROUP BY OwnerId, ActivityDate ORDER BY ActivityDate LIMIT 2000""", "mon_since", "mon_until")
+mon("mon_moves", "Stage changes, 14 weeks",
+    "Stage changes on sellers' New Business opportunities from 14 weeks and a day ago to this Monday, one row per change: when, the stage before and after, and the owner's Id. No opportunity Id or name.",
+    f"""SELECT CreatedDate, OldValue, NewValue, Opportunity.OwnerId FROM OpportunityFieldHistory WHERE Field = 'StageName'
+    AND CreatedDate >= {{{{mon_since}}}}T00:00:00Z AND CreatedDate < {{{{mon_until}}}}T00:00:00Z AND Opportunity.RecordType.Name = 'New Business'
+    AND Opportunity.{SELLER} ORDER BY CreatedDate LIMIT 2000""", "mon_since", "mon_until")
+mon("mon_closed", "New Business won and lost, 14 weeks",
+    "New Business closed won or lost from 14 weeks and a day ago to today, by the date actually closed, admin merges left out, for deals a seller closed or owns: per day, won or lost, owner Id and role now, and the role and manager stamped at close: how many and their incremental ARR (USD).",
+    f"""SELECT Actual_Close_Date__c day, IsWon won, OwnerId userId, Owner.UserRole.Name role, Closed_Owner_Role__c closedRole,
+    Closed_Owner_Manager__c closedManager, COUNT(Id) n, SUM(Finance_ARR_USD__c) arr FROM Opportunity
+    WHERE RecordType.Name = 'New Business' AND IsClosed = true AND Actual_Close_Date__c >= {{{{mon_since}}}}
+    AND (Closed_Owner_Role__c IN ({SELL_ROLES}) OR {SELLER}) AND {CV_REAL}
+    GROUP BY Actual_Close_Date__c, IsWon, OwnerId, Owner.UserRole.Name, Closed_Owner_Role__c, Closed_Owner_Manager__c LIMIT 2000""", "mon_since")
+mon("mon_open", "Open New Business closing this quarter",
+    "Open New Business that sellers own with a close date in this calendar quarter, per owner Id and stage: how many and their incremental ARR (USD). Deals past due from earlier quarters are left out, as on Pipeline.",
+    f"""SELECT OwnerId userId, StageName stage, COUNT(Id) n, SUM(Finance_ARR_USD__c) arr FROM Opportunity
+    WHERE RecordType.Name = 'New Business' AND IsClosed = false AND CloseDate >= {{{{mon_qfrom}}}} AND CloseDate <= {{{{mon_qto}}}} AND {SELLER}
+    GROUP BY OwnerId, StageName LIMIT 2000""", "mon_qfrom", "mon_qto")
+mon("mon_firstwin", "First New Business win per seller",
+    "Each active seller's first New Business win (the date actually closed) and how many they have won, for the street-capacity row.",
+    f"""SELECT OwnerId userId, MIN(Actual_Close_Date__c) firstWin, COUNT(Id) wins FROM Opportunity
+    WHERE RecordType.Name = 'New Business' AND IsWon = true AND Owner.IsActive = true AND {SELLER} GROUP BY OwnerId LIMIT 2000""")
+
 # ---------- 1:1s ----------
 CAL_DAY = r"^\d{4}-\d{2}-\d{2}T00:00:00$"
 D["cal_events"] = {"title": "Your calendar, next 14 days",

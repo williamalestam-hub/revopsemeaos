@@ -322,18 +322,28 @@
       <header class="scr-head">
         <div>
           <h1>Monday</h1>
-          <p>The weekly review for your Monday with Leo: PG, productivity, street capacity, stage progression and W/L.</p>
+          <p>Region by region for your Monday with Leo: PG, productivity, stage progression, W/L and street capacity, week by week.</p>
         </div>
       </header>
       <div class="pane lanes">
-        <p class="pane-note" data-draw="mon-at"></p>
-        <div class="mon" data-draw="mon-body"></div>
-        <div class="msgs"><span class="msg-slot" data-draw="mon-note"></span>
-          <p class="os-empty" data-note-for="mon" data-note="loading" hidden>Loading the review.</p>
-          <p class="os-empty" data-note-for="mon" data-note="empty" hidden>No review written yet. It is written on Mondays.</p>
-          <p class="os-empty" data-note-for="mon" data-note="nodb" hidden>No database access in this view.</p>
-          <p class="os-empty" data-note-for="mon" data-note="error" hidden>Couldn't be read. Reload to try again.</p>
+        <div class="monr" data-draw="mon-regions" data-source="mon_weeks mon_street"></div>
+        <div class="msgs"><span class="msg-slot" data-draw="monr-note"></span>
+          <p class="os-empty" data-note-for="monr" data-note="loading" hidden>Loading the weeks from Salesforce.</p>
+          <p class="os-empty" data-note-for="monr" data-note="empty" hidden>No sellers found in Salesforce.</p>
+          <p class="os-empty" data-note-for="monr" data-note="connect" hidden>Connect Salesforce in your claude.ai connectors to see this.</p>
+          <p class="os-empty" data-note-for="monr" data-note="error" hidden>Couldn't load from Salesforce. Reload to try again.</p>
         </div>
+        <details class="mon-written">
+          <summary>Show the written review</summary>
+          <p class="pane-note" data-draw="mon-at"></p>
+          <div class="mon" data-draw="mon-body"></div>
+          <div class="msgs"><span class="msg-slot" data-draw="mon-note"></span>
+            <p class="os-empty" data-note-for="mon" data-note="loading" hidden>Loading the review.</p>
+            <p class="os-empty" data-note-for="mon" data-note="empty" hidden>No review written yet. It is written on Mondays.</p>
+            <p class="os-empty" data-note-for="mon" data-note="nodb" hidden>No database access in this view.</p>
+            <p class="os-empty" data-note-for="mon" data-note="error" hidden>Couldn't be read. Reload to try again.</p>
+          </div>
+        </details>
       </div>
     </section>
 
@@ -2409,6 +2419,7 @@
 <script src="os-calcs-leads.js"></script>
 <script src="os-calcs-act.js"></script>
 <script src="os-calcs-conv.js"></script>
+<script src="os-calcs-mon.js"></script>
 <script src="os-draw.js"></script>
 <script src="os-cockpit-model.js"></script>
 <script src="os-cockpit-scene.js"></script>

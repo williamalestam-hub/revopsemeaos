@@ -61,6 +61,7 @@ const sfRows = ({ answer, args }, capped = true) => {
   'users_all', 'mv_outcomes', 'mv_created', 'mv_close', 'age_stuck', 'cycle_team', 'coverage_base', 'bk_stale', 'bk_em_cover', 'lv_opps', 'lv_leads',
   'ld_ready', 'ld_handoffs', 'ld_inflow', 'ld_open', 'act_mail', 'act_mail_prev', 'act_meet', 'act_meet_prev',
   'cv_open', 'cv_closed', 'cv_window', 'cv_lost_month', 'cv_source', 'cv_days',
+  'mon_people', 'mon_closed', 'mon_open', 'mon_firstwin',
 ].forEach((id) => dash.loader(id, { description: 'Salesforce records as rows (the attributes key dropped); marked cut when the answer fills the query\'s LIMIT', fn: (x) => sfRows(x) }));
 // the largest deals and renewals: the LIMIT is the point of the query, not a cut
 ['top_deals', 'top_renewals'].forEach((id) => dash.loader(id, { description: 'Salesforce records as rows (the attributes key dropped); the 300 largest by design', fn: (x) => sfRows(x, false) }));
@@ -187,6 +188,59 @@ dash.loader('sf_me', {
     };
   },
 });
+
+// The Monday tab's three long sources (mon_created, mon_meet, mon_moves) hold more than Salesforce's 2,000 rows a call
+// over 14 weeks. Each query is ordered by a date; when a call comes back full, the rows that share its last date are
+// put aside and the same query is asked again from that date on (the condition goes in after WHERE), so a date split
+// across two calls is read whole, once. Up to 12 calls; a load that stops short, or a date that alone fills a call,
+// is marked cut. Rows lose their attributes; a stage change's owner is taken out of its opportunity.
+const monPaged = (field, key, day) => async ({ answer, call, args }) => {
+  const MAX = 12, q0 = String((args && args.q) || '');
+  const lim = limitOf(args) || 2000;
+  const parse = (a) => {
+    if (Array.isArray(a) && a.length && a[0] && a[0].type === 'text') a = a.map((c) => c.text).join('');
+    if (typeof a === 'string') { try { a = JSON.parse(a); } catch (e) { throw new Error(a.slice(0, 400)); } }
+    if (!a || !Array.isArray(a.records)) {
+      const first = Array.isArray(a) ? a[0] : a;
+      throw new Error(String((first && (first.message || first.error || first.errorCode)) || 'Salesforce answer had no records list'));
+    }
+    return a.records.map((r) => {
+      const o = {};
+      for (const k of Object.keys(r)) if (k !== 'attributes') o[k] = r[k];
+      if (r.Opportunity && typeof r.Opportunity === 'object') { o.userId = r.Opportunity.OwnerId || null; delete o.Opportunity; }
+      return o;
+    });
+  };
+  // a key as SOQL reads it: a date as it is, a time to the second in UTC ('2026-11-30T06:52:19.000+0000' -> ...19Z)
+  const lit = (v) => (day ? String(v).slice(0, 10) : String(v).slice(0, 19) + 'Z');
+  const ok = (v) => (day ? /^\d{4}-\d{2}-\d{2}$/ : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/).test(String(v || '').slice(0, day ? 10 : 19));
+  let rows = [], page = parse(answer), cut = false;
+  for (let n = 1; ; n++) {
+    if (page.length < lim) { rows = rows.concat(page); break; }
+    const last = page[page.length - 1][key];
+    const keep = page.filter((r) => r[key] !== last);
+    if (!ok(last) || !keep.length || n >= MAX) { rows = rows.concat(page); cut = true; break; }
+    rows = rows.concat(keep);
+    try { page = parse(await call('soqlQuery', { q: q0.replace(/\bWHERE\b/, 'WHERE ' + field + ' >= ' + lit(last) + ' AND') })); } catch (e) { cut = true; break; }
+  }
+  const out = rows.map((r) => (r.CreatedDate !== undefined && key === 'CreatedDate' ? { at: r.CreatedDate, oldValue: r.OldValue == null ? null : String(r.OldValue), newValue: r.NewValue == null ? null : String(r.NewValue), userId: r.userId || null } : r));
+  return { columns: out.length ? Object.keys(out[0]) : [], rows: out, cut };
+};
+// The bounds those queries are sent with, from the day it is in Stockholm (the queries hold no Salesforce date word,
+// which would follow the connector user's Los Angeles time zone): mon_since 14 weeks and a day before today, wide
+// enough for the 13 full weeks in any time zone; mon_until this week's Monday (the week under way is not drawn);
+// mon_qfrom and mon_qto the calendar quarter's first and last day. The shell sets them when the page opens.
+const OS_MON_DATES = (t) => {
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Stockholm', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const p = Object.fromEntries(f.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  const y = +p.year, m = +p.month - 1, today = Date.UTC(y, m, +p.day) / 864e5, q = m - (m % 3);
+  const iso = (d) => new Date(d * 864e5).toISOString().slice(0, 10);
+  return { mon_since: iso(today - 99), mon_until: iso(today - (new Date(today * 864e5).getUTCDay() + 6) % 7), mon_qfrom: iso(Date.UTC(y, q, 1) / 864e5), mon_qto: iso(Date.UTC(y, q + 3, 0) / 864e5) };
+};
+window.OS_MON_DATES = OS_MON_DATES;
+dash.loader('mon_created', { description: 'New Business created as rows, one per opportunity (no Id or name), read in calls of up to 2,000 from the last creation time on', fn: monPaged('CreatedDate', 'at', false) });
+dash.loader('mon_meet', { description: 'Meetings per owner and day as rows, read in calls of up to 2,000 from the last day on', fn: monPaged('ActivityDate', 'day', true) });
+dash.loader('mon_moves', { description: 'Stage changes as rows (when, stage before and after, the owner\'s Id taken out of the opportunity), read in calls of up to 2,000 from the last change on', fn: monPaged('CreatedDate', 'CreatedDate', false) });
 
 // Granola: search_meetings (no keywords) gives the meetings in the window (following next pages); get_meetings, ten at a time,
 // gives each note. Every non-empty, non-heading line of a summary or private notes becomes a row, with the headings
@@ -1547,6 +1601,7 @@ OS.weekly = (() => {
     const now = new Date();
     want.cal_from = isoLocal(now) + 'T00:00:00';
     want.cal_to = isoLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14)) + 'T00:00:00';
+    Object.assign(want, OS_MON_DATES(Date.now()));
     if (Object.keys(want).some((k) => String(p[k]) !== String(want[k]))) dash.setParams(want);
   })();
 
